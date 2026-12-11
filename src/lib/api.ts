@@ -5,30 +5,32 @@ import type {
   DepartmentRoleRecord,
   MasterStyleRecord,
   NotificationRecord,
+  SessionInfo,
   StyleComment,
   TimeframeFilter,
   WorkspaceUser,
 } from '../types/plm.ts';
 
-let activeUserEmail = 'uloganathan.j@technosport.in';
+/** Thrown when the session is missing or expired; the app then shows the sign-in screen. */
+export class AuthRequiredError extends Error {}
 
-export function setActiveUserEmail(email: string): void {
-  activeUserEmail = email;
-}
-
-export function getActiveUserEmail(): string {
-  return activeUserEmail;
+let onAuthRequired: (() => void) | null = null;
+export function setAuthRequiredHandler(fn: () => void): void {
+  onAuthRequired = fn;
 }
 
 async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers || {});
-  headers.set('x-user-email', activeUserEmail);
   if (options.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-
-  const res = await fetch(url, { ...options, headers });
+  // Identity comes only from the httpOnly session cookie set by the server after Google sign-in.
+  const res = await fetch(url, { ...options, headers, credentials: 'same-origin' });
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401) {
+    onAuthRequired?.();
+    throw new AuthRequiredError((data as { error?: string }).error || 'Please sign in.');
+  }
   if (!res.ok) {
     throw new Error((data as { error?: string }).error || `Request failed (${res.status})`);
   }
@@ -36,6 +38,22 @@ async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
 }
 
 export const plmApi = {
+  getSession: () => apiFetch<SessionInfo>('/api/session'),
+
+  signIn: (idToken: string) =>
+    apiFetch<{ user: WorkspaceUser }>('/api/session', { method: 'POST', body: JSON.stringify({ idToken }) }),
+
+  devSignIn: (email: string) =>
+    apiFetch<{ user: WorkspaceUser }>('/api/dev-session', { method: 'POST', body: JSON.stringify({ email }) }),
+
+  signOut: () => apiFetch<{ ok: boolean }>('/api/logout', { method: 'POST' }),
+
+  saveUser: (user: WorkspaceUser) =>
+    apiFetch<{ users: WorkspaceUser[] }>(`/api/users/${encodeURIComponent(user.Email.trim().toLowerCase())}`, {
+      method: 'PUT',
+      body: JSON.stringify(user),
+    }),
+
   getUsers: () =>
     apiFetch<{ currentUser: WorkspaceUser; users: WorkspaceUser[] }>('/api/users'),
 
@@ -139,8 +157,8 @@ export const plmApi = {
   getNotifications: (scope: 'mine' | 'all' = 'mine') =>
     apiFetch<NotificationRecord[]>(`/api/notifications?scope=${scope}`),
 
-  markNotificationRead: (id: number) =>
-    apiFetch<{ ok: boolean }>(`/api/notifications/${id}/read`, { method: 'POST' }),
+  markNotificationRead: (id: string) =>
+    apiFetch<{ ok: boolean }>(`/api/notifications/${encodeURIComponent(id)}/read`, { method: 'POST' }),
 
   markAllNotificationsRead: () =>
     apiFetch<{ ok: boolean }>('/api/notifications/mark-all-read', { method: 'POST' }),

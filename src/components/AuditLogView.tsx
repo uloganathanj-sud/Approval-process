@@ -91,7 +91,7 @@ export function AuditLogView({ logs, loading, onOpenStyle }: AuditLogViewProps) 
                   onClick={() => onOpenStyle(entry.Style_ID)}
                   className="hover:bg-slate-50 transition-colors cursor-pointer"
                 >
-                  <td className="py-2.5 px-4 font-mono tabular-nums text-slate-400">#{entry.Log_ID}</td>
+                  <td className="py-2.5 px-4 font-mono tabular-nums text-slate-400">#{entry.Log_ID.slice(-6)}</td>
                   <td className="py-2.5 px-4 font-mono tabular-nums text-slate-600 whitespace-nowrap">
                     {formatShortDateTime(entry.Timestamp)}
                   </td>

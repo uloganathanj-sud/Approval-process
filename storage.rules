@@ -1,0 +1,9 @@
+rules_version = '2';
+// Uploaded techpacks are served only through the portal server to signed-in users.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

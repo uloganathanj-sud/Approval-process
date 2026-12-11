@@ -39,6 +39,19 @@ export interface WorkspaceUser {
   Role: UserRole;
   Department: DepartmentName | null;
   Title: string;
+  /** Admins manage users and department routing. */
+  Is_Admin?: boolean;
+  /** false = deactivated; the person can no longer sign in. */
+  Active?: boolean;
+  /** Set on the signed-in user only: false when the person is not in the Users list (view-only). */
+  Listed?: boolean;
+}
+
+export interface SessionInfo {
+  user: WorkspaceUser | null;
+  devLogin: boolean;
+  allowedDomains: string[];
+  demoUsers?: WorkspaceUser[];
 }
 
 export interface DepartmentRoleRecord {
@@ -79,6 +92,7 @@ export interface MasterStyleRecord {
   Management_Status: DeptApprovalStatus;
   Management_Remarks: string;
   Last_Updated: string;
+  Created_By?: string;
   // Computed server-side SLA flags
   Is_Overdue?: boolean;
   Days_Since_Update?: number;
@@ -86,7 +100,7 @@ export interface MasterStyleRecord {
 }
 
 export interface AuditHistoryEntry {
-  Log_ID: number;
+  Log_ID: string;
   Timestamp: string;
   Style_ID: string;
   Lot_No: string;
@@ -95,10 +109,11 @@ export interface AuditHistoryEntry {
   Remarks: string;
   Techpack_Version: string;
   Updated_By: string;
+  Attachment_URL?: string;
 }
 
 export interface StyleComment {
-  Comment_ID: number;
+  Comment_ID: string;
   Style_ID: string;
   Author_Email: string;
   Author_Name: string;
@@ -110,7 +125,7 @@ export interface StyleComment {
 }
 
 export interface NotificationRecord {
-  Notification_ID: number;
+  Notification_ID: string;
   Recipient_Email: string;
   Recipient_Department: string | null;
   Style_ID: string;

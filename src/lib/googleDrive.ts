@@ -53,9 +53,14 @@ export function initDriveAuth(
   });
 }
 
-export async function googleDriveSignIn(): Promise<{ user: User; accessToken: string }> {
+/**
+ * Google sign-in. Also used to log in to the portal: the caller sends the Firebase ID token
+ * to the server, which verifies it. `hostedDomain` pre-selects the company Google account.
+ */
+export async function googleDriveSignIn(hostedDomain?: string): Promise<{ user: User; accessToken: string; idToken: string }> {
   try {
     isSigningIn = true;
+    provider.setCustomParameters({ prompt: 'select_account', ...(hostedDomain ? { hd: hostedDomain } : {}) });
     const result = await signInWithPopup(auth, provider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     if (!credential?.accessToken) {
@@ -63,7 +68,8 @@ export async function googleDriveSignIn(): Promise<{ user: User; accessToken: st
     }
     cachedAccessToken = credential.accessToken;
     cachedFolderId = null;
-    return { user: result.user, accessToken: cachedAccessToken };
+    const idToken = await result.user.getIdToken(true);
+    return { user: result.user, accessToken: cachedAccessToken, idToken };
   } finally {
     isSigningIn = false;
   }

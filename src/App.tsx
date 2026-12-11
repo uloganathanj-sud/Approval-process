@@ -5,11 +5,13 @@ import {
   FolderOpen,
   History,
   LayoutDashboard,
+  LogOut,
   Menu,
   Plus,
   Shield,
   Table2,
   UserCheck,
+  Users,
   X,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
@@ -21,10 +23,11 @@ import {
   type MasterStyleRecord,
   type NotificationRecord,
   type OverallStatus,
+  type SessionInfo,
   type TimeframeFilter,
   type WorkspaceUser,
 } from './types/plm.ts';
-import { plmApi, setActiveUserEmail } from './lib/api.ts';
+import { plmApi, setAuthRequiredHandler } from './lib/api.ts';
 import {
   googleDriveSignIn,
   googleDriveSignOut,
@@ -39,20 +42,27 @@ import { DepartmentRolesView } from './components/DepartmentRolesView.tsx';
 import { NotificationsDrawer } from './components/NotificationsDrawer.tsx';
 import { DriveFilesView } from './components/DriveFilesView.tsx';
 import { GoogleSignInButton } from './components/GoogleSignInButton.tsx';
+import { LoginScreen } from './components/LoginScreen.tsx';
+import { UsersAdminView } from './components/UsersAdminView.tsx';
 
-type ActiveSection = 'overview' | 'tracker' | 'queue' | 'audit' | 'roles' | 'drive';
+type ActiveSection = 'overview' | 'tracker' | 'queue' | 'audit' | 'roles' | 'drive' | 'users';
 
 export default function App() {
   const [section, setSection] = useState<ActiveSection>('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // User & Directory state
+  // Session: identity comes from the server-verified Google sign-in (httpOnly cookie)
+  const [session, setSession] = useState<SessionInfo | null>(null);
+  const [signedIn, setSignedIn] = useState(false);
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<WorkspaceUser>({
-    Email: 'uloganathan.j@technosport.in',
-    Name: 'Loganathan U.',
-    Role: 'Planner',
+    Email: '',
+    Name: '',
+    Role: 'Team Member',
     Department: null,
-    Title: 'Lead Apparel Planner & Merchandiser',
+    Title: '',
   });
   const [users, setUsers] = useState<WorkspaceUser[]>([]);
   const [departmentRoles, setDepartmentRoles] = useState<DepartmentRoleRecord[]>([]);
@@ -90,6 +100,68 @@ export default function App() {
     return params.get('style');
   });
 
+  // Check for an existing session on load; any 401 later sends the user back to sign-in.
+  useEffect(() => {
+    setAuthRequiredHandler(() => setSignedIn(false));
+    plmApi
+      .getSession()
+      .then((info) => {
+        setSession(info);
+        if (info.user) {
+          setCurrentUser(info.user);
+          setSignedIn(true);
+        } else {
+          setLoading(false);
+        }
+      })
+      .catch((err) => {
+        setAuthError(err instanceof Error ? err.message : 'Could not reach the server.');
+        setLoading(false);
+      });
+  }, []);
+
+  const handleSignIn = useCallback(async () => {
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      const res = await googleDriveSignIn(session?.allowedDomains?.[0]);
+      setDriveUser(res.user);
+      setDriveConnected(true);
+      const { user } = await plmApi.signIn(res.idToken);
+      setCurrentUser(user);
+      setSignedIn(true);
+    } catch (err) {
+      await googleDriveSignOut().catch(() => undefined);
+      setAuthError(err instanceof Error ? err.message : 'Sign-in failed.');
+    } finally {
+      setAuthLoading(false);
+    }
+  }, [session]);
+
+  const handleDevSignIn = useCallback(async (email: string) => {
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      const { user } = await plmApi.devSignIn(email);
+      setCurrentUser(user);
+      setSignedIn(true);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Sign-in failed.');
+    } finally {
+      setAuthLoading(false);
+    }
+  }, []);
+
+  const handleSignOut = useCallback(async () => {
+    await plmApi.signOut().catch(() => undefined);
+    await googleDriveSignOut().catch(() => undefined);
+    setDriveUser(null);
+    setDriveConnected(false);
+    setSignedIn(false);
+    setSection('overview');
+    plmApi.getSession().then(setSession).catch(() => undefined);
+  }, []);
+
   useEffect(() => {
     const unsub = initDriveAuth(
       (user) => {
@@ -108,7 +180,7 @@ export default function App() {
     setDriveAuthLoading(true);
     setGlobalError(null);
     try {
-      const res = await googleDriveSignIn();
+      const res = await googleDriveSignIn(session?.allowedDomains?.[0]);
       setDriveUser(res.user);
       setDriveConnected(true);
     } catch (err) {
@@ -116,7 +188,7 @@ export default function App() {
     } finally {
       setDriveAuthLoading(false);
     }
-  }, []);
+  }, [session]);
 
   const handleDriveSignOut = useCallback(async () => {
     await googleDriveSignOut();
@@ -153,13 +225,9 @@ export default function App() {
   );
 
   useEffect(() => {
+    if (!signedIn) return;
     loadWorkspaceData(timeframe, monthlyPlan, notifScope);
-  }, [loadWorkspaceData, timeframe, monthlyPlan, notifScope]);
-
-  const handleSwitchUser = async (email: string) => {
-    setActiveUserEmail(email);
-    await loadWorkspaceData(timeframe, monthlyPlan, notifScope);
-  };
+  }, [signedIn, loadWorkspaceData, timeframe, monthlyPlan, notifScope]);
 
   const handleOpenStyle = (styleId: string) => {
     setSelectedStyleId(styleId);
@@ -213,9 +281,14 @@ export default function App() {
   }, [styles, currentUser]);
 
   const availableMonths = useMemo(() => {
-    const set = new Set<string>(['November 2026', 'December 2026', 'January 2027']);
+    const set = new Set<string>();
+    const now = new Date();
+    for (let i = -1; i <= 2; i++) {
+      const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
+      set.add(d.toLocaleString('en-US', { month: 'long', year: 'numeric' }));
+    }
     styles.forEach((s) => set.add(s.Monthly_Plan));
-    return Array.from(set);
+    return Array.from(set).sort((a, b) => Date.parse(`1 ${a}`) - Date.parse(`1 ${b}`));
   }, [styles]);
 
   const selectedStyle = useMemo(
@@ -235,9 +308,27 @@ export default function App() {
     { id: 'audit', label: 'Audit Log', icon: History },
     { id: 'drive', label: 'Google Drive', icon: FolderOpen },
     { id: 'roles', label: 'Dept Routing', icon: Shield },
+    ...(currentUser.Is_Admin ? [{ id: 'users' as ActiveSection, label: 'Users', icon: Users }] : []),
   ];
 
   const activeSectionLabel = navItems.find((n) => n.id === section)?.label ?? 'Overview';
+
+  if (!signedIn) {
+    if (!session && !authError) {
+      return <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">Loading…</div>;
+    }
+    return (
+      <LoginScreen
+        allowedDomains={session?.allowedDomains ?? []}
+        devLogin={Boolean(session?.devLogin)}
+        demoUsers={session?.demoUsers ?? []}
+        loading={authLoading}
+        error={authError}
+        onGoogleSignIn={handleSignIn}
+        onDevSignIn={handleDevSignIn}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen flex bg-slate-50 text-slate-900">
@@ -300,7 +391,7 @@ export default function App() {
           </nav>
         </div>
 
-        {/* Role & Persona Switcher */}
+        {/* Signed-in user */}
         <div className="p-4 border-t border-slate-200 bg-slate-50/70 space-y-2.5">
           <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
             <UserCheck className="w-3.5 h-3.5 text-blue-600 shrink-0" aria-hidden="true" />
@@ -314,23 +405,14 @@ export default function App() {
             <div className="font-mono truncate">{currentUser.Email}</div>
           </div>
 
-          <label className="block pt-1">
-            <span className="block text-[11px] font-medium text-slate-600 mb-1">
-              Switch Role / Persona
-            </span>
-            <select
-              value={currentUser.Email}
-              onChange={(e) => handleSwitchUser(e.target.value)}
-              className="w-full bg-white border border-slate-200 rounded-md px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-            >
-              {users.map((u) => (
-                <option key={u.Email} value={u.Email}>
-                  {u.Role}
-                  {u.Department ? ` (${u.Department})` : ''} — {u.Name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+            Sign out
+          </button>
         </div>
       </aside>
 
@@ -341,7 +423,7 @@ export default function App() {
             <div>
               <div className="h-16 px-5 border-b border-slate-200 flex items-center justify-between">
                 <span className="text-lg font-bold tracking-tight text-slate-900 font-display">
-                  AtelierFlow
+                  Approval Process
                 </span>
                 <button
                   type="button"
@@ -395,18 +477,11 @@ export default function App() {
             </div>
             <div className="p-4 border-t border-slate-200 bg-slate-50 space-y-2">
               <div className="text-xs font-semibold text-slate-900">{currentUser.Name}</div>
-              <select
-                value={currentUser.Email}
-                onChange={(e) => handleSwitchUser(e.target.value)}
-                className="w-full bg-white border border-slate-200 rounded-md px-2.5 py-1.5 text-xs"
-              >
-                {users.map((u) => (
-                  <option key={u.Email} value={u.Email}>
-                    {u.Role}
-                    {u.Department ? ` (${u.Department})` : ''} — {u.Name}
-                  </option>
-                ))}
-              </select>
+              <div className="text-[11px] text-slate-500 font-mono truncate">{currentUser.Email}</div>
+              <button type="button" onClick={handleSignOut} className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
+                <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                Sign out
+              </button>
             </div>
           </div>
         </div>
@@ -534,6 +609,7 @@ export default function App() {
                 {currentUser.Role === 'Department Head' &&
                   `Exclusive sign-off authority for ${currentUser.Department}`}
                 {currentUser.Role === 'Team Member' && 'View-only tracker access & @mention collaboration'}
+                {currentUser.Listed === false && ' (not in the Users list — ask an admin for a role)'}
               </span>
             </div>
 
@@ -550,7 +626,7 @@ export default function App() {
                 <GoogleSignInButton
                   onClick={handleDriveSignIn}
                   loading={driveAuthLoading}
-                  label="Sign in with Google"
+                  label="Connect Google Drive"
                 />
               )}
               {actionQueueStyles.length > 0 && (
@@ -675,6 +751,15 @@ export default function App() {
             />
           )}
 
+          {section === 'users' && (
+            <UsersAdminView
+              users={users}
+              currentUser={currentUser}
+              allowedDomains={session?.allowedDomains ?? []}
+              onUpdated={(updated) => setUsers(updated)}
+            />
+          )}
+
           {section === 'roles' && (
             <DepartmentRolesView
               roles={departmentRoles}
@@ -705,13 +790,13 @@ export default function App() {
         onDriveSignIn={handleDriveSignIn}
         onClose={handleCloseStyle}
         onUpdated={handleStyleUpdated}
-        onSwitchUser={handleSwitchUser}
       />
 
       <NotificationsDrawer
         open={notificationsOpen}
         notifications={notifications}
         scope={notifScope}
+        canViewAll={Boolean(currentUser.Is_Admin)}
         onScopeChange={setNotifScope}
         onClose={() => setNotificationsOpen(false)}
         onMarkRead={async (id) => {

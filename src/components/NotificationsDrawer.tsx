@@ -6,9 +6,11 @@ interface NotificationsDrawerProps {
   open: boolean;
   notifications: NotificationRecord[];
   scope: 'mine' | 'all';
+  /** Only admins may see every user's alerts. */
+  canViewAll: boolean;
   onScopeChange: (s: 'mine' | 'all') => void;
   onClose: () => void;
-  onMarkRead: (id: number) => void;
+  onMarkRead: (id: string) => void;
   onMarkAllRead: () => void;
   onOpenStyle: (styleId: string) => void;
 }
@@ -17,6 +19,7 @@ export function NotificationsDrawer({
   open,
   notifications,
   scope,
+  canViewAll,
   onScopeChange,
   onClose,
   onMarkRead,
@@ -53,6 +56,7 @@ export function NotificationsDrawer({
         </div>
 
         <div className="px-5 py-2.5 border-b border-slate-200 flex items-center justify-between gap-2 bg-slate-50/60">
+          {canViewAll ? (
           <div className="inline-flex items-center gap-1 p-0.5 bg-slate-200/70 rounded-md">
             <button
               type="button"
@@ -73,6 +77,9 @@ export function NotificationsDrawer({
               All System Alerts
             </button>
           </div>
+          ) : (
+            <span className="text-xs font-medium text-slate-700">My Inbox</span>
+          )}
 
           <button
             type="button"

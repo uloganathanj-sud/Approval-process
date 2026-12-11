@@ -23,6 +23,7 @@ export function DepartmentRolesView({ roles, currentUser, onUpdated }: Departmen
   const [error, setError] = useState<string | null>(null);
 
   const canEdit =
+    Boolean(currentUser.Is_Admin) ||
     currentUser.Role === 'Planner' ||
     (currentUser.Role === 'Department Head' && currentUser.Department === 'Management');
 

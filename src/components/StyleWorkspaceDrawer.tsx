@@ -39,7 +39,6 @@ interface StyleWorkspaceDrawerProps {
   onDriveSignIn: () => Promise<void>;
   onClose: () => void;
   onUpdated: (updated: MasterStyleRecord) => void;
-  onSwitchUser: (email: string) => void;
 }
 
 function parseColorwaySwatches(raw: string): Array<{ label: string; hex: string | null }> {
@@ -66,7 +65,6 @@ export function StyleWorkspaceDrawer({
   onDriveSignIn,
   onClose,
   onUpdated,
-  onSwitchUser,
 }: StyleWorkspaceDrawerProps) {
   const [activeTab, setActiveTab] = useState<'pipeline' | 'audit' | 'comments'>('pipeline');
   const [auditLogs, setAuditLogs] = useState<AuditHistoryEntry[]>([]);
@@ -131,7 +129,7 @@ export function StyleWorkspaceDrawer({
     currentUser.Email.toLowerCase() === style.Assigned_Designer.toLowerCase();
 
   const canSubmitTechpack =
-    isAssignedDesigner && style.Overall_Status !== 'Ready for Production';
+    isAssignedDesigner && style.Overall_Status !== 'Ready for Production' && style.Overall_Status !== 'Pending Approval';
 
   const activeDeptRole = departmentRoles.find((d) => d.Department_Name === style.Current_Bottleneck);
   const canCurrentUserApproveActiveStage =
@@ -404,17 +402,14 @@ export function StyleWorkspaceDrawer({
                   <p className="text-xs text-slate-500">
                     You are currently signed in as {currentUser.Name} ({currentUser.Role}).
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => onSwitchUser(style.Assigned_Designer)}
-                    className="px-3 py-1.5 text-xs font-medium text-blue-700 bg-white border border-blue-200 hover:bg-blue-50 rounded-md cursor-pointer"
-                  >
-                    Switch Role to Assigned Designer
-                  </button>
                 </div>
               ) : style.Overall_Status === 'Ready for Production' ? (
                 <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-md text-xs text-emerald-800 font-medium">
                   Final production sign-off is complete. Techpack {style.Techpack_Version} is locked for manufacturing.
+                </div>
+              ) : style.Overall_Status === 'Pending Approval' ? (
+                <div className="p-4 bg-amber-50 border border-amber-200 rounded-md text-xs text-amber-800">
+                  Techpack {style.Techpack_Version} is under review by {style.Current_Bottleneck}. You can upload a revision if a department requests a correction.
                 </div>
               ) : (
                 <form onSubmit={handleTechpackSubmit} className="space-y-3">
@@ -673,15 +668,6 @@ export function StyleWorkspaceDrawer({
                                 Approval locked exclusively to <strong>{dept} Head</strong> ({roleCfg?.Head_Approver_Email}).
                               </span>
                             </div>
-                            {roleCfg && (
-                              <button
-                                type="button"
-                                onClick={() => onSwitchUser(roleCfg.Head_Approver_Email)}
-                                className="px-2.5 py-1 text-xs font-medium text-blue-700 border border-blue-200 hover:bg-blue-50 rounded cursor-pointer"
-                              >
-                                Switch to {dept} Head
-                              </button>
-                            )}
                           </div>
                         )}
                       </div>
