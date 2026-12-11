@@ -9,6 +9,7 @@ There are two ways to run it, with the same screens:
 | Runs on | Google Workspace: Apps Script, a Google Sheet, Drive and Gmail | Google Cloud Run, Firestore, Cloud Storage, Firebase Auth and Gmail SMTP |
 | Setup | About 15 minutes of copy and paste, no billing | About 45 minutes, needs a billing account |
 | Guide | [apps-script/README.md](apps-script/README.md) | [DEPLOYMENT.md](DEPLOYMENT.md) |
+
 - **Try it locally:** run `npm install && npm run dev:demo`, then open http://localhost:3000. This uses sample data and the developer login.
 
 ## How it works
