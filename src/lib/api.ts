@@ -10,6 +10,7 @@ import type {
   TimeframeFilter,
   WorkspaceUser,
 } from '../types/plm.ts';
+import { IS_GAS, gasRequest } from './platform.ts';
 
 /** Thrown when the session is missing or expired; the app then shows the sign-in screen. */
 export class AuthRequiredError extends Error {}
@@ -24,15 +25,23 @@ async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
   if (options.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  // Identity comes only from the httpOnly session cookie set by the server after Google sign-in.
-  const res = await fetch(url, { ...options, headers, credentials: 'same-origin' });
-  const data = await res.json().catch(() => ({}));
-  if (res.status === 401) {
-    onAuthRequired?.();
-    throw new AuthRequiredError((data as { error?: string }).error || 'Please sign in.');
+  let status: number;
+  let data: unknown;
+  if (IS_GAS) {
+    // Apps Script: identity is the signed-in Google Workspace user, checked by Code.gs.
+    ({ status, data } = await gasRequest(options.method || 'GET', url, options.body as string | undefined));
+  } else {
+    // Identity comes only from the httpOnly session cookie set by the server after Google sign-in.
+    const res = await fetch(url, { ...options, headers, credentials: 'same-origin' });
+    status = res.status;
+    data = await res.json().catch(() => ({}));
   }
-  if (!res.ok) {
-    throw new Error((data as { error?: string }).error || `Request failed (${res.status})`);
+  if (status === 401) {
+    onAuthRequired?.();
+    throw new AuthRequiredError((data as { error?: string })?.error || 'Please sign in.');
+  }
+  if (status < 200 || status >= 300) {
+    throw new Error((data as { error?: string })?.error || `Request failed (${status})`);
   }
   return data as T;
 }
@@ -159,6 +168,10 @@ export const plmApi = {
 
   markNotificationRead: (id: string) =>
     apiFetch<{ ok: boolean }>(`/api/notifications/${encodeURIComponent(id)}/read`, { method: 'POST' }),
+
+  /** Apps Script only: an uploaded Drive file's bytes, for in-app image previews. */
+  getFileContent: (fileId: string) =>
+    apiFetch<{ mimeType: string; base64: string }>(`/api/files/${encodeURIComponent(fileId)}`),
 
   markAllNotificationsRead: () =>
     apiFetch<{ ok: boolean }>('/api/notifications/mark-all-read', { method: 'POST' }),

@@ -9,3 +9,4 @@ coverage/
 
 # Local data (development store, uploads)
 data/
+dist-gas/

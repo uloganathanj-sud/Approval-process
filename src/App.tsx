@@ -28,6 +28,7 @@ import {
   type WorkspaceUser,
 } from './types/plm.ts';
 import { plmApi, setAuthRequiredHandler } from './lib/api.ts';
+import { IS_GAS, readStyleParam, writeStyleParam } from './lib/platform.ts';
 import {
   googleDriveSignIn,
   googleDriveSignOut,
@@ -95,10 +96,12 @@ export default function App() {
   // Modals & Drawers
   const [intakeModalOpen, setIntakeModalOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [selectedStyleId, setSelectedStyleId] = useState<string | null>(() => {
-    const params = new URLSearchParams(window.location.search);
-    return params.get('style');
-  });
+  const [selectedStyleId, setSelectedStyleId] = useState<string | null>(null);
+  useEffect(() => {
+    readStyleParam((id) => {
+      if (id) setSelectedStyleId(id);
+    });
+  }, []);
 
   // Check for an existing session on load; any 401 later sends the user back to sign-in.
   useEffect(() => {
@@ -231,16 +234,12 @@ export default function App() {
 
   const handleOpenStyle = (styleId: string) => {
     setSelectedStyleId(styleId);
-    const url = new URL(window.location.href);
-    url.searchParams.set('style', styleId);
-    window.history.replaceState({}, '', url.toString());
+    writeStyleParam(styleId);
   };
 
   const handleCloseStyle = () => {
     setSelectedStyleId(null);
-    const url = new URL(window.location.href);
-    url.searchParams.delete('style');
-    window.history.replaceState({}, '', url.toString());
+    writeStyleParam(null);
   };
 
   const handleStyleUpdated = async () => {
@@ -306,12 +305,30 @@ export default function App() {
     { id: 'tracker', label: 'Style Tracker', icon: Table2, count: styles.length },
     { id: 'queue', label: 'Action Queue', icon: ClipboardList, count: actionQueueStyles.length },
     { id: 'audit', label: 'Audit Log', icon: History },
-    { id: 'drive', label: 'Google Drive', icon: FolderOpen },
+    ...(IS_GAS ? [] : [{ id: 'drive' as ActiveSection, label: 'Google Drive', icon: FolderOpen }]),
     { id: 'roles', label: 'Dept Routing', icon: Shield },
     ...(currentUser.Is_Admin ? [{ id: 'users' as ActiveSection, label: 'Users', icon: Users }] : []),
   ];
 
   const activeSectionLabel = navItems.find((n) => n.id === section)?.label ?? 'Overview';
+
+  if (!signedIn && IS_GAS) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-6">
+        <div className="max-w-md w-full bg-white border border-slate-200 rounded-xl p-8 text-center space-y-3">
+          <h1 className="text-xl font-bold text-slate-900 font-display">Approval Process</h1>
+          <p className="text-sm text-slate-600">
+            {!session && !authError
+              ? 'Loading…'
+              : authError ||
+                `Please open this portal while signed in to your ${
+                  (session?.allowedDomains ?? []).map((d) => '@' + d).join(' / ') || 'company'
+                } Google account.`}
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   if (!signedIn) {
     if (!session && !authError) {
@@ -405,14 +422,16 @@ export default function App() {
             <div className="font-mono truncate">{currentUser.Email}</div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleSignOut}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
-          >
-            <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-            Sign out
-          </button>
+          {!IS_GAS && (
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+              Sign out
+            </button>
+          )}
         </div>
       </aside>
 
@@ -478,10 +497,12 @@ export default function App() {
             <div className="p-4 border-t border-slate-200 bg-slate-50 space-y-2">
               <div className="text-xs font-semibold text-slate-900">{currentUser.Name}</div>
               <div className="text-[11px] text-slate-500 font-mono truncate">{currentUser.Email}</div>
-              <button type="button" onClick={handleSignOut} className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
-                <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-                Sign out
-              </button>
+              {!IS_GAS && (
+                <button type="button" onClick={handleSignOut} className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
+                  <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                  Sign out
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -544,15 +565,17 @@ export default function App() {
             >
               Audit Log
             </button>
-            <button
-              type="button"
-              onClick={() => setSection('drive')}
-              className={`hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer pb-0.5 ${
-                section === 'drive' ? 'text-slate-900 border-b-2 border-slate-900' : ''
-              }`}
-            >
-              Google Drive
-            </button>
+            {!IS_GAS && (
+              <button
+                type="button"
+                onClick={() => setSection('drive')}
+                className={`hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer pb-0.5 ${
+                  section === 'drive' ? 'text-slate-900 border-b-2 border-slate-900' : ''
+                }`}
+              >
+                Google Drive
+              </button>
+            )}
           </nav>
 
           {/* Zone 3: 1 Primary Action */}
@@ -614,7 +637,7 @@ export default function App() {
             </div>
 
             <div className="flex flex-wrap items-center gap-4 shrink-0">
-              {driveConnected && driveUser ? (
+              {IS_GAS ? null : driveConnected && driveUser ? (
                 <button
                   type="button"
                   onClick={() => setSection('drive')}
@@ -742,7 +765,7 @@ export default function App() {
             />
           )}
 
-          {section === 'drive' && (
+          {section === 'drive' && !IS_GAS && (
             <DriveFilesView
               driveUser={driveUser}
               driveConnected={driveConnected}
@@ -786,7 +809,7 @@ export default function App() {
         currentUser={currentUser}
         users={users}
         departmentRoles={departmentRoles}
-        driveConnected={driveConnected}
+        driveConnected={IS_GAS || driveConnected}
         onDriveSignIn={handleDriveSignIn}
         onClose={handleCloseStyle}
         onUpdated={handleStyleUpdated}

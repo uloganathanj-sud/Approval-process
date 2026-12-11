@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "dev:demo": "DEV_LOGIN=true SEED_DEMO_DATA=true ALLOWED_DOMAINS=example.com ADMIN_EMAILS=planner@example.com tsx server.ts"
+    "dev:demo": "DEV_LOGIN=true SEED_DEMO_DATA=true ALLOWED_DOMAINS=example.com ADMIN_EMAILS=planner@example.com tsx server.ts",
+    "build:gas": "node scripts/build-gas.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -37,6 +38,7 @@
     "autoprefixer": "^10.4.21",
     "esbuild": "^0.28.0",
     "tailwindcss": "^4.3.3",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vite-plugin-singlefile": "^2.3.4"
   }
 }

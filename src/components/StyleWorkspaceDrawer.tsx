@@ -29,6 +29,7 @@ import {
 import { formatShortDate, formatShortDateTime, plmApi } from '../lib/api.ts';
 import { extractDriveFileId, uploadFileToGoogleDrive } from '../lib/googleDrive.ts';
 import { DriveImage } from './DriveImage.tsx';
+import { IS_GAS, previewSrc } from '../lib/platform.ts';
 
 interface StyleWorkspaceDrawerProps {
   style: MasterStyleRecord | null;
@@ -142,7 +143,7 @@ export function StyleWorkspaceDrawer({
   const swatches = parseColorwaySwatches(style.Colorways);
 
   const uploadHelper = async (file: File | Blob, filename: string, isTechpack: boolean): Promise<string> => {
-    if (driveConnected) {
+    if (driveConnected && !IS_GAS) {
       const driveFile = await uploadFileToGoogleDrive({
         file,
         filename,
@@ -316,7 +317,7 @@ export function StyleWorkspaceDrawer({
                 <div className="aspect-[4/3] bg-slate-50 border border-slate-200 rounded overflow-hidden mb-3 flex items-center justify-center">
                   {style.Preview_Image && !imageError ? (
                     <img
-                      src={style.Preview_Image}
+                      src={previewSrc(style.Preview_Image)}
                       alt={`${style.Style_ID} technical flat sketch`}
                       referrerPolicy="no-referrer"
                       onError={() => setImageError(true)}

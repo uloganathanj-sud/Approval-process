@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { X } from 'lucide-react';
 import type { MasterStyleRecord, WorkspaceUser } from '../types/plm.ts';
 import { plmApi } from '../lib/api.ts';
+import { previewSrc } from '../lib/platform.ts';
 
 interface StyleIntakeModalProps {
   open: boolean;
@@ -32,7 +33,11 @@ export function StyleIntakeModal({ open, users, onClose, onCreated }: StyleIntak
   const [season, setSeason] = useState('SS27');
   const [monthlyPlan, setMonthlyPlan] = useState('December 2026');
   const [targetDeadline, setTargetDeadline] = useState('2026-12-24');
-  const [assignedDesigner, setAssignedDesigner] = useState(designers[0]?.Email || 'maya.chen@technosport.in');
+  const [assignedDesigner, setAssignedDesigner] = useState(designers[0]?.Email || '');
+  // The user list can arrive after this form is created: default to the first real designer.
+  useEffect(() => {
+    if (!designers.some((d) => d.Email === assignedDesigner)) setAssignedDesigner(designers[0]?.Email || '');
+  }, [designers, assignedDesigner]);
   const [colorways, setColorways] = useState('');
   const [previewImage, setPreviewImage] = useState(SILHOUETTE_TEMPLATES[0].path);
   const [submitting, setSubmitting] = useState(false);
@@ -223,7 +228,7 @@ export function StyleIntakeModal({ open, users, onClose, onCreated }: StyleIntak
                 >
                   <div className="aspect-[4/3] bg-slate-50 rounded overflow-hidden mb-1.5 border border-slate-100">
                     <img
-                      src={tpl.path}
+                      src={previewSrc(tpl.path)}
                       alt={tpl.label}
                       referrerPolicy="no-referrer"
                       className="w-full h-full object-cover"

@@ -2,7 +2,13 @@
 
 The portal tracks each garment style from style intake, through the techpack and the approvals of 8 departments in order (Design → Fabric → CAD → Pattern → Accessories → Production → Quality → Management), to Ready for Production. Along the way it keeps an audit log, supports comments with @mentions, sends email alerts and reports on SLAs.
 
-- **Deploy:** see [DEPLOYMENT.md](DEPLOYMENT.md). It runs on Google Cloud Run with Firestore, Cloud Storage, Firebase Authentication and Gmail.
+There are two ways to run it, with the same screens:
+
+| | **Apps Script version** (recommended) | **Cloud Run version** |
+|---|---|---|
+| Runs on | Google Workspace: Apps Script, a Google Sheet, Drive and Gmail | Google Cloud Run, Firestore, Cloud Storage, Firebase Auth and Gmail SMTP |
+| Setup | About 15 minutes of copy and paste, no billing | About 45 minutes, needs a billing account |
+| Guide | [apps-script/README.md](apps-script/README.md) | [DEPLOYMENT.md](DEPLOYMENT.md) |
 - **Try it locally:** run `npm install && npm run dev:demo`, then open http://localhost:3000. This uses sample data and the developer login.
 
 ## How it works
@@ -16,6 +22,8 @@ The portal tracks each garment style from style intake, through the techpack and
 | File storage (Cloud Storage in production, `data/uploads` locally) | `server/files.ts` |
 | Email (Gmail SMTP) | `server/mailer.ts` |
 | Settings (environment variables) | `server/config.ts`, `.env.example` |
+| Apps Script back end (same rules, Google Sheet storage) | `apps-script/Code.gs` |
+| Apps Script page, built from `src/` by `npm run build:gas` | `apps-script/Index.html` |
 
 ### Security model
 
