@@ -54,7 +54,7 @@ If App Passwords isn't offered, your Google Workspace admin has restricted it. A
 3. Run these commands one at a time. Replace the values in CAPITALS.
 
 ```bash
-git clone -b claude/production-ready https://github.com/uloganathanj-sud/Approval-process.git
+git clone https://github.com/uloganathanj-sud/Approval-process.git
 ```
 
 ```bash
