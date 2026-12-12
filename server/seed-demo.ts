@@ -1,437 +1,79 @@
-import type { DepartmentRoleRecord, MasterStyleRecord, WorkspaceUser } from '../src/types/plm.ts';
+import {
+  DEPARTMENTS,
+  type DepartmentName,
+  type DeptApprovalStatus,
+  type MasterStyleRecord,
+  type OverallStatus,
+  type WorkspaceUser,
+} from '../src/types/plm.ts';
 import { getStore, newId } from './store.ts';
 
 /**
  * Sample data for demos and local development only (SEED_DEMO_DATA=true).
  * Uses @example.com addresses so it can never be confused with real staff.
+ * Department heads are <department>.head@example.com (e.g. merch.head@example.com).
  */
 export async function seedDemoData(): Promise<void> {
   const store = getStore();
   if ((await store.list('styles', { limit: 1 })).length > 0) return;
 
-const seedUsers: WorkspaceUser[] = [
-  {
-    Email: 'planner@example.com',
-    Name: 'Demo Planner',
-    Role: 'Planner',
-    Department: null,
-    Title: 'Lead Apparel Planner & Merchandiser',
-  },
-  {
-    Email: 'maya.chen@example.com',
-    Name: 'Maya Chen',
-    Role: 'Designer',
-    Department: 'Design',
-    Title: 'Senior Performance Apparel Designer',
-  },
-  {
-    Email: 'arjun.rao@example.com',
-    Name: 'Arjun Rao',
-    Role: 'Designer',
-    Department: 'Design',
-    Title: 'Technical Outerwear Designer',
-  },
-  {
-    Email: 'design.head@example.com',
-    Name: 'Elena Vance',
-    Role: 'Department Head',
-    Department: 'Design',
-    Title: 'Head of Creative & Techpack Design',
-  },
-  {
-    Email: 'fabric.head@example.com',
-    Name: 'Rohan Kulkarni',
-    Role: 'Department Head',
-    Department: 'Fabric',
-    Title: 'Head of Fabric R&D & Sourcing',
-  },
-  {
-    Email: 'cad.head@example.com',
-    Name: 'Sonia Patel',
-    Role: 'Department Head',
-    Department: 'CAD',
-    Title: 'Head of Technical CAD & Grading',
-  },
-  {
-    Email: 'pattern.head@example.com',
-    Name: 'Vikram Nair',
-    Role: 'Department Head',
-    Department: 'Pattern',
-    Title: 'Master Pattern Engineering Head',
-  },
-  {
-    Email: 'trims.head@example.com',
-    Name: 'Priya Sharma',
-    Role: 'Department Head',
-    Department: 'Accessories',
-    Title: 'Head of Trims & Accessories',
-  },
-  {
-    Email: 'prod.head@example.com',
-    Name: 'Marcus Reid',
-    Role: 'Department Head',
-    Department: 'Production',
-    Title: 'VP of Garment Production',
-  },
-  {
-    Email: 'qa.head@example.com',
-    Name: 'Nadia Lim',
-    Role: 'Department Head',
-    Department: 'Quality',
-    Title: 'Head of Quality Assurance (QA)',
-  },
-  {
-    Email: 'mgmt.head@example.com',
-    Name: 'Siddharth Menon',
-    Role: 'Department Head',
-    Department: 'Management',
-    Title: 'Director of Operations & Sign-Off',
-  },
-  {
-    Email: 'kiran.mehta@example.com',
-    Name: 'Kiran Mehta',
-    Role: 'Team Member',
-    Department: 'Production',
-    Title: 'Junior Merchandising Coordinator',
-  },
-];
+  const users: WorkspaceUser[] = [
+    { Email: 'planner@example.com', Name: 'Demo Planner', Role: 'Planner', Department: null, Title: 'Merchandiser' },
+    { Email: 'maya.chen@example.com', Name: 'Maya Chen', Role: 'Designer', Department: 'Design', Title: 'Senior Designer' },
+    { Email: 'arjun.rao@example.com', Name: 'Arjun Rao', Role: 'Designer', Department: 'Design', Title: 'Designer' },
+    { Email: 'kiran.mehta@example.com', Name: 'Kiran Mehta', Role: 'Team Member', Department: null, Title: 'Production Coordinator' },
+    ...DEPARTMENTS.map((d): WorkspaceUser => ({
+      Email: `${d.toLowerCase()}.head@example.com`, Name: `${d} Head`, Role: 'Department Head', Department: d, Title: `${d} approver`,
+    })),
+  ];
+  for (const u of users) await store.set('users', u.Email, { ...u, Is_Admin: u.Role === 'Planner', Active: true });
+  for (const d of DEPARTMENTS) {
+    await store.set('departmentRoles', d, {
+      Department_Name: d, Head_Approver_Email: `${d.toLowerCase()}.head@example.com`, Team_Member_Emails: [], SLA_Target_Days: 2,
+    });
+  }
 
-  for (const u of seedUsers) await store.set('users', u.Email, { ...u, Is_Admin: u.Role === 'Planner', Active: true });
-
-const seedDepts: DepartmentRoleRecord[] = [
-  {
-    Department_Name: 'Design',
-    Head_Approver_Email: 'design.head@example.com',
-    Team_Member_Emails: ['maya.chen@example.com', 'arjun.rao@example.com'],
-    SLA_Target_Days: 2,
-  },
-  {
-    Department_Name: 'Fabric',
-    Head_Approver_Email: 'fabric.head@example.com',
-    Team_Member_Emails: ['fabric.lab@example.com'],
-    SLA_Target_Days: 3,
-  },
-  {
-    Department_Name: 'CAD',
-    Head_Approver_Email: 'cad.head@example.com',
-    Team_Member_Emails: ['cad.team@example.com'],
-    SLA_Target_Days: 2,
-  },
-  {
-    Department_Name: 'Pattern',
-    Head_Approver_Email: 'pattern.head@example.com',
-    Team_Member_Emails: ['pattern.maker@example.com'],
-    SLA_Target_Days: 3,
-  },
-  {
-    Department_Name: 'Accessories',
-    Head_Approver_Email: 'trims.head@example.com',
-    Team_Member_Emails: ['trims.buyer@example.com'],
-    SLA_Target_Days: 2,
-  },
-  {
-    Department_Name: 'Production',
-    Head_Approver_Email: 'prod.head@example.com',
-    Team_Member_Emails: ['kiran.mehta@example.com', 'line.planning@example.com'],
-    SLA_Target_Days: 2,
-  },
-  {
-    Department_Name: 'Quality',
-    Head_Approver_Email: 'qa.head@example.com',
-    Team_Member_Emails: ['qa.inspector@example.com'],
-    SLA_Target_Days: 2,
-  },
-  {
-    Department_Name: 'Management',
-    Head_Approver_Email: 'mgmt.head@example.com',
-    Team_Member_Emails: ['planner@example.com'],
-    SLA_Target_Days: 1,
-  },
-];
-  for (const d of seedDepts) await store.set('departmentRoles', d.Department_Name, { ...d });
-
-const seedStyles: Omit<MasterStyleRecord, 'Is_Overdue' | 'Days_Since_Update' | 'SLA_Breached'>[] = [
-  {
-    Style_ID: 'OR-10',
-    Lot_No: 'OR-10/20',
-    Season: 'SS27',
-    Monthly_Plan: 'December 2026',
-    Created_Date: '2026-12-02T09:30:00Z',
-    Target_Deadline: '2026-12-16',
-    Assigned_Designer: 'maya.chen@example.com',
-    Colorways: 'Obsidian Black (#111827), Cobalt Slate (#1E3A8A), Heather Ash (#94A3B8)',
-    Techpack_URL: 'https://specs.technosport.example/techpacks/OR-10-V2.pdf',
-    Techpack_Version: 'V2',
-    Overall_Status: 'Pending Approval',
-    Current_Bottleneck: 'Pattern',
-    Preview_Image: '/src/assets/images/techpack_hoodie_cad_1796880318728.jpg',
-    Design_Status: 'Approved',
-    Design_Remarks: 'V2 hood drawcord channel & raglan stitch spec verified.',
-    Fabric_Status: 'Approved',
-    Fabric_Remarks: '280 GSM interlock moisture-wicking lab dip approved.',
-    CAD_Status: 'Approved',
-    CAD_Remarks: 'XS-XXL grading tolerances locked within ±0.5cm.',
-    Pattern_Status: 'Pending',
-    Pattern_Remarks: '',
-    Accessories_Status: 'Pending',
-    Accessories_Remarks: '',
-    Production_Status: 'Pending',
-    Production_Remarks: '',
-    Quality_Status: 'Pending',
-    Quality_Remarks: '',
-    Management_Status: 'Pending',
-    Management_Remarks: '',
-    Last_Updated: '2026-12-08T14:20:00Z',
-  },
-  {
-    Style_ID: 'TS-204',
-    Lot_No: 'TS-204/01',
-    Season: 'SS27',
-    Monthly_Plan: 'December 2026',
-    Created_Date: '2026-12-01T11:00:00Z',
-    Target_Deadline: '2026-12-12',
-    Assigned_Designer: 'arjun.rao@example.com',
-    Colorways: 'Tactical Olive (#3F4E4F), Charcoal Slate (#1E293B), Stone Khaki (#D6D3D1)',
-    Techpack_URL: 'https://specs.technosport.example/techpacks/TS-204-V1.pdf',
-    Techpack_Version: 'V1',
-    Overall_Status: 'Correction Needed',
-    Current_Bottleneck: 'Designer (Fix CAD)',
-    Preview_Image: '/src/assets/images/techpack_overshirt_cad_1796880319024.jpg',
-    Design_Status: 'Approved',
-    Design_Remarks: 'Bellows chest pocket proportions approved.',
-    Fabric_Status: 'Approved',
-    Fabric_Remarks: '195 GSM ripstop nylon DWR finish cleared.',
-    CAD_Status: 'Correction Needed',
-    CAD_Remarks: 'Back yoke seam allowance conflicts with cuff placket spec on Size L/XL. Please update POM table.',
-    Pattern_Status: 'Pending',
-    Pattern_Remarks: '',
-    Accessories_Status: 'Pending',
-    Accessories_Remarks: '',
-    Production_Status: 'Pending',
-    Production_Remarks: '',
-    Quality_Status: 'Pending',
-    Quality_Remarks: '',
-    Management_Status: 'Pending',
-    Management_Remarks: '',
-    Last_Updated: '2026-12-07T16:45:00Z',
-  },
-  {
-    Style_ID: 'ATH-88',
-    Lot_No: 'ATH-88/12',
-    Season: 'SS27',
-    Monthly_Plan: 'December 2026',
-    Created_Date: '2026-11-20T08:15:00Z',
-    Target_Deadline: '2026-12-10',
-    Assigned_Designer: 'maya.chen@example.com',
-    Colorways: 'Electric Cobalt (#2563EB), Pure White (#F8FAFC), Carbon (#0F172A)',
-    Techpack_URL: 'https://specs.technosport.example/techpacks/ATH-88-V3.pdf',
-    Techpack_Version: 'V3',
-    Overall_Status: 'Ready for Production',
-    Current_Bottleneck: 'Completed',
-    Preview_Image: '/src/assets/images/techpack_activewear_cad_1796880320702.jpg',
-    Design_Status: 'Approved',
-    Design_Remarks: 'Flatlock mesh panel placement approved.',
-    Fabric_Status: 'Approved',
-    Fabric_Remarks: '145 GSM micro-mesh & stretch jersey lot cleared.',
-    CAD_Status: 'Approved',
-    CAD_Remarks: 'Marker efficiency 86.4% verified.',
-    Pattern_Status: 'Approved',
-    Pattern_Remarks: 'Gusset pattern fit sample signed off.',
-    Accessories_Status: 'Approved',
-    Accessories_Remarks: 'Reflective heat-transfer logo & braided drawcord in warehouse.',
-    Production_Status: 'Approved',
-    Production_Remarks: 'Line 4 SMV allocation confirmed at 14.2 mins.',
-    Quality_Status: 'Approved',
-    Quality_Remarks: 'AQL 1.5 wash shrinkage & seam pull tests passed.',
-    Management_Status: 'Approved',
-    Management_Remarks: 'Cleared for bulk cut order release.',
-    Last_Updated: '2026-12-09T10:15:00Z',
-  },
-  {
-    Style_ID: 'KN-119',
-    Lot_No: 'KN-119/08',
-    Season: 'FW26',
-    Monthly_Plan: 'December 2026',
-    Created_Date: '2026-11-24T10:00:00Z',
-    Target_Deadline: '2026-12-05',
-    Assigned_Designer: 'maya.chen@example.com',
-    Colorways: 'Deep Burgundy (#7F1D1D), Midnight Navy (#172554)',
-    Techpack_URL: 'https://specs.technosport.example/techpacks/KN-119-V1.pdf',
-    Techpack_Version: 'V1',
-    Overall_Status: 'Pending Approval',
-    Current_Bottleneck: 'Quality',
-    Preview_Image: '/src/assets/images/techpack_hoodie_cad_1796880318728.jpg',
-    Design_Status: 'Approved',
-    Design_Remarks: 'Approved.',
-    Fabric_Status: 'Approved',
-    Fabric_Remarks: '320 GSM brushed fleece approved.',
-    CAD_Status: 'Approved',
-    CAD_Remarks: 'Approved.',
-    Pattern_Status: 'Approved',
-    Pattern_Remarks: 'Rib cuff stretch recovery confirmed.',
-    Accessories_Status: 'Approved',
-    Accessories_Remarks: 'YKK #5 reverse coil zipper stock verified.',
-    Production_Status: 'Approved',
-    Production_Remarks: 'Sewing sequence finalized.',
-    Quality_Status: 'Pending',
-    Quality_Remarks: '',
-    Management_Status: 'Pending',
-    Management_Remarks: '',
-    Last_Updated: '2026-12-04T09:00:00Z',
-  },
-  {
-    Style_ID: 'VN-412',
-    Lot_No: 'VN-412/05',
-    Season: 'SS27',
-    Monthly_Plan: 'January 2027',
-    Created_Date: '2026-12-09T09:10:00Z',
-    Target_Deadline: '2026-12-22',
-    Assigned_Designer: 'arjun.rao@example.com',
-    Colorways: 'Graphite (#334155), Signal Amber (#D97706)',
-    Techpack_URL: '',
-    Techpack_Version: 'V0',
-    Overall_Status: 'Not Started',
-    Current_Bottleneck: 'Design',
-    Preview_Image: '/src/assets/images/techpack_overshirt_cad_1796880319024.jpg',
-    Design_Status: 'Pending',
-    Design_Remarks: '',
-    Fabric_Status: 'Pending',
-    Fabric_Remarks: '',
-    CAD_Status: 'Pending',
-    CAD_Remarks: '',
-    Pattern_Status: 'Pending',
-    Pattern_Remarks: '',
-    Accessories_Status: 'Pending',
-    Accessories_Remarks: '',
-    Production_Status: 'Pending',
-    Production_Remarks: '',
-    Quality_Status: 'Pending',
-    Quality_Remarks: '',
-    Management_Status: 'Pending',
-    Management_Remarks: '',
-    Last_Updated: '2026-12-09T09:10:00Z',
-  },
-  {
-    Style_ID: 'PR-305',
-    Lot_No: 'PR-305/14',
-    Season: 'SS27',
-    Monthly_Plan: 'December 2026',
-    Created_Date: '2026-12-03T13:20:00Z',
-    Target_Deadline: '2026-12-18',
-    Assigned_Designer: 'maya.chen@example.com',
-    Colorways: 'Glacier Mist (#E2E8F0), Deep Teal (#0F766E)',
-    Techpack_URL: 'https://specs.technosport.example/techpacks/PR-305-V1.pdf',
-    Techpack_Version: 'V1',
-    Overall_Status: 'Pending Approval',
-    Current_Bottleneck: 'Fabric',
-    Preview_Image: '/src/assets/images/techpack_activewear_cad_1796880320702.jpg',
-    Design_Status: 'Approved',
-    Design_Remarks: 'Laser-cut ventilation perforation pattern locked.',
-    Fabric_Status: 'Pending',
-    Fabric_Remarks: '',
-    CAD_Status: 'Pending',
-    CAD_Remarks: '',
-    Pattern_Status: 'Pending',
-    Pattern_Remarks: '',
-    Accessories_Status: 'Pending',
-    Accessories_Remarks: '',
-    Production_Status: 'Pending',
-    Production_Remarks: '',
-    Quality_Status: 'Pending',
-    Quality_Remarks: '',
-    Management_Status: 'Pending',
-    Management_Remarks: '',
-    Last_Updated: '2026-12-05T11:30:00Z',
-  },
-  {
-    Style_ID: 'CR-072',
-    Lot_No: 'CR-072/03',
-    Season: 'SS27',
-    Monthly_Plan: 'January 2027',
-    Created_Date: '2026-12-04T15:00:00Z',
-    Target_Deadline: '2026-12-20',
-    Assigned_Designer: 'arjun.rao@example.com',
-    Colorways: 'Jet Black (#09090B), Sandstorm (#D6CFC7)',
-    Techpack_URL: 'https://specs.technosport.example/techpacks/CR-072-V2.pdf',
-    Techpack_Version: 'V2',
-    Overall_Status: 'Pending Approval',
-    Current_Bottleneck: 'Accessories',
-    Preview_Image: '/src/assets/images/techpack_overshirt_cad_1796880319024.jpg',
-    Design_Status: 'Approved',
-    Design_Remarks: 'Storm flap snap spacing verified.',
-    Fabric_Status: 'Approved',
-    Fabric_Remarks: '3-layer bonded membrane waterproof test passed.',
-    CAD_Status: 'Approved',
-    CAD_Remarks: 'Seam tape width allowance added to pattern.',
-    Pattern_Status: 'Approved',
-    Pattern_Remarks: 'Articulated elbow darts verified.',
-    Accessories_Status: 'Pending',
-    Accessories_Remarks: '',
-    Production_Status: 'Pending',
-    Production_Remarks: '',
-    Quality_Status: 'Pending',
-    Quality_Remarks: '',
-    Management_Status: 'Pending',
-    Management_Remarks: '',
-    Last_Updated: '2026-12-08T17:10:00Z',
-  },
-  {
-    Style_ID: 'LX-510',
-    Lot_No: 'LX-510/19',
-    Season: 'FW26',
-    Monthly_Plan: 'November 2026',
-    Created_Date: '2026-11-05T10:00:00Z',
-    Target_Deadline: '2026-11-28',
-    Assigned_Designer: 'maya.chen@example.com',
-    Colorways: 'Forest Pine (#14532D), Charcoal (#1E293B)',
-    Techpack_URL: 'https://specs.technosport.example/techpacks/LX-510-V2.pdf',
-    Techpack_Version: 'V2',
-    Overall_Status: 'Ready for Production',
-    Current_Bottleneck: 'Completed',
-    Preview_Image: '/src/assets/images/techpack_hoodie_cad_1796880318728.jpg',
-    Design_Status: 'Approved',
-    Design_Remarks: 'Approved.',
-    Fabric_Status: 'Approved',
-    Fabric_Remarks: 'Approved.',
-    CAD_Status: 'Approved',
-    CAD_Remarks: 'Approved.',
-    Pattern_Status: 'Approved',
-    Pattern_Remarks: 'Approved.',
-    Accessories_Status: 'Approved',
-    Accessories_Remarks: 'Approved.',
-    Production_Status: 'Approved',
-    Production_Remarks: 'Approved.',
-    Quality_Status: 'Approved',
-    Quality_Remarks: 'Approved.',
-    Management_Status: 'Approved',
-    Management_Remarks: 'Final sign-off logged.',
-    Last_Updated: '2026-11-26T18:00:00Z',
-  },
-];
-
-  for (const s of seedStyles) await store.set('styles', s.Style_ID, { ...s, Created_By: 'planner@example.com' });
-
-const seedAudits = [
-  ['2026-12-02T09:30:00Z', 'OR-10', 'OR-10/20', 'Planning', 'Style Intake Created', 'Assigned to Maya Chen for SS27 December drop.', 'V0', 'planner@example.com'],
-  ['2026-12-03T11:15:00Z', 'OR-10', 'OR-10/20', 'Design', 'Techpack Submitted', 'Initial V1 techpack and 3 core colorways uploaded.', 'V1', 'maya.chen@example.com'],
-  ['2026-12-04T10:05:00Z', 'OR-10', 'OR-10/20', 'Design', 'Approved', 'Design aesthetics and stitch callouts verified.', 'V1', 'design.head@example.com'],
-  ['2026-12-05T15:40:00Z', 'OR-10', 'OR-10/20', 'Fabric', 'Correction Needed', 'Interlock GSM spec missing pilling test requirement; please revise to 280 GSM.', 'V1', 'fabric.head@example.com'],
-  ['2026-12-06T12:20:00Z', 'OR-10', 'OR-10/20', 'Design', 'Revised Techpack Submitted', 'Updated fabric spec sheet to 280 GSM interlock per Fabric QA feedback.', 'V2', 'maya.chen@example.com'],
-  ['2026-12-07T09:45:00Z', 'OR-10', 'OR-10/20', 'Fabric', 'Approved', '280 GSM interlock moisture-wicking lab dip approved.', 'V2', 'fabric.head@example.com'],
-  ['2026-12-08T14:20:00Z', 'OR-10', 'OR-10/20', 'CAD', 'Approved', 'XS-XXL grading tolerances locked within ±0.5cm.', 'V2', 'cad.head@example.com'],
-  ['2026-12-01T11:00:00Z', 'TS-204', 'TS-204/01', 'Planning', 'Style Intake Created', 'Utility overshirt intake created for SS27.', 'V0', 'planner@example.com'],
-  ['2026-12-02T16:00:00Z', 'TS-204', 'TS-204/01', 'Design', 'Techpack Submitted', 'Uploaded V1 CAD and ripstop fabric colorway matrix.', 'V1', 'arjun.rao@example.com'],
-  ['2026-12-04T11:30:00Z', 'TS-204', 'TS-204/01', 'Design', 'Approved', 'Bellows chest pocket proportions approved.', 'V1', 'design.head@example.com'],
-  ['2026-12-05T14:10:00Z', 'TS-204', 'TS-204/01', 'Fabric', 'Approved', '195 GSM ripstop nylon DWR finish cleared.', 'V1', 'fabric.head@example.com'],
-  ['2026-12-07T16:45:00Z', 'TS-204', 'TS-204/01', 'CAD', 'Correction Needed', 'Back yoke seam allowance conflicts with cuff placket spec on Size L/XL. Please update POM table.', 'V1', 'cad.head@example.com'],
-  ['2026-11-20T08:15:00Z', 'ATH-88', 'ATH-88/12', 'Planning', 'Style Intake Created', 'SS27 activewear set intake created.', 'V0', 'planner@example.com'],
-  ['2026-12-09T10:15:00Z', 'ATH-88', 'ATH-88/12', 'Management', 'Approved', 'Cleared for bulk cut order release.', 'V3', 'mgmt.head@example.com'],
-  ['2026-12-09T09:10:00Z', 'VN-412', 'VN-412/05', 'Planning', 'Style Intake Created', 'New intake assigned to Arjun Rao.', 'V0', 'planner@example.com'],
-  ['2026-12-04T09:00:00Z', 'KN-119', 'KN-119/08', 'Production', 'Approved', 'Sewing sequence finalized. Forwarded to Quality (QA).', 'V1', 'prod.head@example.com'],
-];
-
-  for (const [Timestamp, Style_ID, Lot_No, Department, Action_Taken, Remarks, Techpack_Version, Updated_By] of seedAudits) {
+  const daysAgo = (n: number) => new Date(Date.now() - n * 86400000).toISOString();
+  const inDays = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+  const plan = new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' });
+  const make = (p: {
+    id: string; sample: string; desc: string; designer: string; designerName: string; approvedUpTo: number;
+    status: OverallStatus; correction?: { dept: DepartmentName; remarks: string }; version: string; image: string; updated: number;
+  }) => {
+    const style: Record<string, unknown> = {
+      Style_ID: p.id, Sample_No: p.sample, Style_Description: p.desc, Designer_Name: p.designerName, Bar: 'A',
+      Production_Type: 'INHOUSE', Lot_No: '', Season: 'SS27', Monthly_Plan: plan, Created_Date: daysAgo(p.updated + 3),
+      Target_Deadline: inDays(10 - p.updated), Assigned_Designer: p.designer, Colorways: 'Carbon Black (#0F172A), Cobalt Blue (#2563EB)',
+      Techpack_URL: p.version === 'V0' ? '' : `https://example.com/techpacks/${p.id}-${p.version}.pdf`, Techpack_Version: p.version,
+      Overall_Status: p.status, Preview_Image: p.image, Last_Updated: daysAgo(p.updated), Created_By: 'planner@example.com',
+    };
+    DEPARTMENTS.forEach((d, i) => {
+      const st: DeptApprovalStatus = i < p.approvedUpTo ? 'Approved' : p.correction?.dept === d ? 'Correction Needed' : 'Pending';
+      style[`${d}_Status`] = st;
+      style[`${d}_Remarks`] = st === 'Approved' ? 'Approved' : st === 'Correction Needed' ? p.correction!.remarks : '';
+    });
+    const next = DEPARTMENTS[p.approvedUpTo];
+    style.Current_Bottleneck = p.status === 'Ready for Production' ? 'Completed'
+      : p.correction ? `Designer (Fix ${p.correction.dept})` : p.status === 'Not Started' ? 'Design' : next;
+    return style as unknown as MasterStyleRecord;
+  };
+  const hoodie = '/src/assets/images/techpack_hoodie_cad_1796880318728.jpg';
+  const shirt = '/src/assets/images/techpack_overshirt_cad_1796880319024.jpg';
+  const tee = '/src/assets/images/techpack_activewear_cad_1796880320702.jpg';
+  const styles = [
+    make({ id: 'OR-10', sample: 'SAM381', desc: 'MENS ZIP HOODIE', designer: 'maya.chen@example.com', designerName: 'Maya Chen', approvedUpTo: 2, status: 'Pending Approval', version: 'V2', image: hoodie, updated: 1 }),
+    make({ id: 'TS-204', sample: 'NILL', desc: 'MENS OVERSHIRT', designer: 'arjun.rao@example.com', designerName: 'Arjun Rao', approvedUpTo: 3, status: 'Correction Needed', correction: { dept: 'Merch', remarks: 'Update the costing sheet for the new trims.' }, version: 'V1', image: shirt, updated: 2 }),
+    make({ id: 'PR-305', sample: 'SAM402', desc: 'MENS TRAINING TEE', designer: 'maya.chen@example.com', designerName: 'Maya Chen', approvedUpTo: 0, status: 'Pending Approval', version: 'V1', image: tee, updated: 4 }),
+    make({ id: 'NW-0', sample: 'NILL', desc: 'MENS TRACK PANT', designer: 'arjun.rao@example.com', designerName: 'Arjun Rao', approvedUpTo: DEPARTMENTS.length, status: 'Ready for Production', version: 'V1', image: tee, updated: 6 }),
+    make({ id: 'KD-12', sample: 'NILL', desc: 'BOYS CREW NECK', designer: 'maya.chen@example.com', designerName: 'Maya Chen', approvedUpTo: 0, status: 'Not Started', version: 'V0', image: tee, updated: 0 }),
+  ];
+  for (const s of styles) {
+    await store.set('styles', s.Style_ID, { ...s });
     const id = newId();
-    await store.set('auditLog', id, { Log_ID: id, Timestamp, Style_ID, Lot_No, Department, Action_Taken, Remarks, Techpack_Version, Updated_By, Attachment_URL: '' });
+    await store.set('auditLog', id, {
+      Log_ID: id, Timestamp: s.Created_Date, Style_ID: s.Style_ID, Lot_No: s.Lot_No, Department: 'Planning',
+      Action_Taken: 'Style Intake Created', Remarks: `Demo style ${s.Style_Description}.`, Techpack_Version: 'V0',
+      Updated_By: 'planner@example.com', Attachment_URL: '',
+    });
   }
 }

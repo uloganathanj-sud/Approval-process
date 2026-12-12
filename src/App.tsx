@@ -290,6 +290,8 @@ export default function App() {
     return Array.from(set).sort((a, b) => Date.parse(`1 ${a}`) - Date.parse(`1 ${b}`));
   }, [styles]);
 
+  const canAddStyle = currentUser.Role === 'Planner' || Boolean(currentUser.Is_Admin);
+
   const selectedStyle = useMemo(
     () => styles.find((s) => s.Style_ID === selectedStyleId) || null,
     [styles, selectedStyleId]
@@ -580,14 +582,14 @@ export default function App() {
 
           {/* Zone 3: 1 Primary Action */}
           <div className="flex items-center shrink-0">
-            {currentUser.Role === 'Planner' ? (
+            {canAddStyle ? (
               <button
                 type="button"
                 onClick={() => setIntakeModalOpen(true)}
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                New Style Intake
+                Add Style
               </button>
             ) : (
               <button
@@ -701,7 +703,7 @@ export default function App() {
                 onOnlyBreachedChange={setOnlyBreached}
                 onOpenStyle={handleOpenStyle}
                 onOpenIntake={() => setIntakeModalOpen(true)}
-                canCreateIntake={currentUser.Role === 'Planner'}
+                canCreateIntake={canAddStyle}
               />
             </div>
           )}
@@ -722,7 +724,7 @@ export default function App() {
               onOnlyBreachedChange={setOnlyBreached}
               onOpenStyle={handleOpenStyle}
               onOpenIntake={() => setIntakeModalOpen(true)}
-              canCreateIntake={currentUser.Role === 'Planner'}
+              canCreateIntake={canAddStyle}
             />
           )}
 
@@ -752,7 +754,7 @@ export default function App() {
                 onOnlyBreachedChange={setOnlyBreached}
                 onOpenStyle={handleOpenStyle}
                 onOpenIntake={() => setIntakeModalOpen(true)}
-                canCreateIntake={currentUser.Role === 'Planner'}
+                canCreateIntake={canAddStyle}
               />
             </div>
           )}

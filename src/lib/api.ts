@@ -102,6 +102,9 @@ export const plmApi = {
 
   createStyle: (payload: {
     Style_ID: string;
+    Sample_No: string;
+    Style_Description: string;
+    Production_Type: string;
     Lot_No: string;
     Season: string;
     Monthly_Plan: string;

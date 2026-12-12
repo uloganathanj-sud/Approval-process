@@ -19,6 +19,8 @@ import { saveFile, sendFile } from './server/files.ts';
 import { seedDemoData } from './server/seed-demo.ts';
 import {
   DEPARTMENTS,
+  DEPARTMENT_LABELS,
+  FINAL_DEPARTMENT,
   type AuditHistoryEntry,
   type DashboardAnalytics,
   type DepartmentMatrixRow,
@@ -200,7 +202,7 @@ async function withNotifications<R>(fn: (tx: TxContext, outbox: OutgoingMail[]) 
 }
 
 function canManageRouting(u: SessionUser): boolean {
-  return u.Is_Admin || u.Role === 'Planner' || (u.Role === 'Department Head' && u.Department === 'Management');
+  return u.Is_Admin || u.Role === 'Planner' || (u.Role === 'Department Head' && u.Department === FINAL_DEPARTMENT);
 }
 
 function requireAdmin(u: SessionUser): void {
@@ -313,7 +315,7 @@ app.put('/api/department-roles/:dept', wrap(async (req, res) => {
   const user = req.currentUser!;
   const dept = req.params.dept as DepartmentName;
   if (!DEPT_LIST.includes(dept)) throw new HttpError(400, 'Invalid department name.');
-  if (!canManageRouting(user)) throw new HttpError(403, 'Only admins, Planners or the Management Head can update department routing and SLA targets.');
+  if (!canManageRouting(user)) throw new HttpError(403, 'Only admins, Planners or the final approver can update department routing and SLA targets.');
   const { Head_Approver_Email, Team_Member_Emails, SLA_Target_Days } = req.body as {
     Head_Approver_Email?: string; Team_Member_Emails?: string[]; SLA_Target_Days?: number;
   };
@@ -392,7 +394,7 @@ app.get('/api/analytics', wrap(async (req, res) => {
     }
     return {
       department: dept,
-      label: dept === 'Accessories' ? 'Accessories (Trims)' : dept === 'Quality' ? 'Quality (QA)' : dept,
+      label: DEPARTMENT_LABELS[dept],
       headEmail: cfg.Head_Approver_Email,
       slaTargetDays: cfg.SLA_Target_Days,
       pendingCount, bottleneckCount, approvedCount,
@@ -412,23 +414,24 @@ app.get('/api/analytics', wrap(async (req, res) => {
   res.json(analytics);
 }));
 
-// Step 1: Style intake (Planner)
+// Step 1: Style intake (Planner or admin)
+const STYLE_ID_RE = /^[A-Z0-9][A-Z0-9/_.-]{1,29}$/;
+
 app.post('/api/styles', wrap(async (req, res) => {
   const user = req.currentUser!;
-  if (user.Role !== 'Planner') throw new HttpError(403, 'Only a Planner / Merchandiser can create new style intakes.');
+  if (user.Role !== 'Planner' && !user.Is_Admin) throw new HttpError(403, 'Only a Planner / Merchandiser or an admin can add a new style.');
   const b = req.body as Record<string, string | undefined>;
-  const styleId = String(b.Style_ID ?? '').trim().toUpperCase();
-  const lotNo = String(b.Lot_No ?? '').trim();
-  const season = String(b.Season ?? '').trim().toUpperCase();
-  const plan = String(b.Monthly_Plan ?? '').trim();
-  const deadline = String(b.Target_Deadline ?? '').trim();
-  const designerEmail = String(b.Assigned_Designer ?? '').trim().toLowerCase();
-  const colorways = String(b.Colorways ?? '').trim();
-  if (!/^[A-Z0-9_-]{2,24}$/.test(styleId)) throw new HttpError(400, 'Style No must be 2–24 alphanumeric/hyphen characters (e.g., OR-10).');
-  if (!lotNo || !season || !plan || !deadline || !designerEmail) {
-    throw new HttpError(400, 'Style No, Lot No, Season, Monthly Plan, Target Deadline, and Assigned Designer are required.');
-  }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(deadline)) throw new HttpError(400, 'Target Deadline must be a date (YYYY-MM-DD).');
+  const text = (k: string) => String(b[k] ?? '').trim();
+  const styleId = text('Style_ID').toUpperCase();
+  const description = text('Style_Description').toUpperCase();
+  const plan = text('Monthly_Plan');
+  const deadline = text('Target_Deadline');
+  const designerEmail = text('Assigned_Designer').toLowerCase();
+  const productionType = text('Production_Type').toUpperCase();
+  if (!STYLE_ID_RE.test(styleId)) throw new HttpError(400, 'Style No must be 2–30 letters, numbers or / - _ . (e.g., OR51/137).');
+  if (!description || !plan || !designerEmail) throw new HttpError(400, 'Style No, Style Description, Monthly Plan and Designer are required.');
+  if (deadline && !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) throw new HttpError(400, 'Target Deadline must be a date (YYYY-MM-DD).');
+  if (productionType && productionType !== 'INHOUSE' && productionType !== 'FOB') throw new HttpError(400, 'Inhouse / FOB must be INHOUSE or FOB.');
   const designer = await store.get<WorkspaceUser & Record<string, unknown>>(C.users, designerEmail);
   if (!designer || designer.Role !== 'Designer' || designer.Active === false) {
     throw new HttpError(400, 'Assigned Designer must be an active Designer in the Users list.');
@@ -443,23 +446,22 @@ app.post('/api/styles', wrap(async (req, res) => {
   const created = await withNotifications(async (tx, outbox) => {
     if (await tx.get(C.styles, styleId)) throw new HttpError(409, `Style ${styleId} already exists in Master Style Tracker.`);
     const now = nowIso();
-    const style: MasterStyleRecord = {
-      Style_ID: styleId, Lot_No: lotNo, Season: season, Monthly_Plan: plan, Created_Date: now, Target_Deadline: deadline,
-      Assigned_Designer: designerEmail, Colorways: colorways, Techpack_URL: '', Techpack_Version: 'V0',
+    const style = {
+      Style_ID: styleId, Sample_No: text('Sample_No').toUpperCase() || 'NILL', Style_Description: description,
+      Designer_Name: designer.Name, Bar: 'A', Production_Type: productionType,
+      Lot_No: text('Lot_No'), Season: text('Season').toUpperCase(), Monthly_Plan: plan, Created_Date: now, Target_Deadline: deadline,
+      Assigned_Designer: designerEmail, Colorways: text('Colorways'), Techpack_URL: '', Techpack_Version: 'V0',
       Overall_Status: 'Not Started', Current_Bottleneck: 'Design', Preview_Image: preview,
-      Design_Status: 'Pending', Design_Remarks: '', Fabric_Status: 'Pending', Fabric_Remarks: '',
-      CAD_Status: 'Pending', CAD_Remarks: '', Pattern_Status: 'Pending', Pattern_Remarks: '',
-      Accessories_Status: 'Pending', Accessories_Remarks: '', Production_Status: 'Pending', Production_Remarks: '',
-      Quality_Status: 'Pending', Quality_Remarks: '', Management_Status: 'Pending', Management_Remarks: '',
       Last_Updated: now, Created_By: user.Email,
-    };
-    tx.set(C.styles, styleId, storedStyle(style));
-    audit(tx, { styleId, lotNo, department: 'Planning', action: 'Style Intake Created',
-      remarks: `Planned for ${plan} (${season}). Target deadline ${deadline}. Assigned to ${designer.Name}.`, version: 'V0', by: user.Email });
+    } as Record<string, unknown>;
+    for (const d of DEPT_LIST) { style[`${d}_Status`] = 'Pending'; style[`${d}_Remarks`] = ''; }
+    tx.set(C.styles, styleId, style);
+    audit(tx, { styleId, lotNo: style.Sample_No as string, department: 'Planning', action: 'Style Intake Created',
+      remarks: `${description} planned for ${plan}${deadline ? `, target deadline ${deadline}` : ''}. Assigned to ${designer.Name}.`, version: 'V0', by: user.Email });
     notify(tx, outbox, { to: designerEmail, dept: 'Design', styleId, type: 'ASSIGNMENT',
-      title: `New Style Assigned: ${styleId} (${season})`,
-      message: `${user.Name} assigned ${styleId} (${lotNo}) with deadline ${deadline}. Open the style workspace to finalize colorways and submit the V1 techpack.` });
-    return style;
+      title: `New Style Assigned: ${styleId} (${description})`,
+      message: `${user.Name} assigned ${styleId} (${description})${deadline ? ` with deadline ${deadline}` : ''}. Open the style to add colorways and submit the V1 techpack.` });
+    return style as unknown as MasterStyleRecord;
   });
   res.status(201).json(created);
 }));
@@ -604,13 +606,13 @@ app.post('/api/styles/:id/departments/:dept/decision', wrap(async (req, res) => 
             message: `${dept} approved ${styleId} (${style.Techpack_Version}). Please review and sign off.` });
         }
       } else {
-        audit(tx, { styleId, lotNo: style.Lot_No, department: 'System', action: 'Ready for Production', remarks: `All 8 departments approved ${style.Techpack_Version}.`, version: style.Techpack_Version, by: user.Email });
-        const prod = deptRoles.find((d) => d.Department_Name === 'Production');
+        audit(tx, { styleId, lotNo: style.Lot_No, department: 'System', action: 'Ready for Production', remarks: `All ${DEPT_LIST.length} approval steps approved ${style.Techpack_Version}.`, version: style.Techpack_Version, by: user.Email });
+        const prod = deptRoles.find((d) => d.Department_Name === 'Merch');
         const recipients = new Set([style.Assigned_Designer, style.Created_By ?? '', prod?.Head_Approver_Email ?? '', ...(prod?.Team_Member_Emails ?? [])]);
         for (const to of recipients) {
-          if (to) notify(tx, outbox, { to, dept: 'Production', styleId, type: 'READY_FOR_PRODUCTION',
+          if (to) notify(tx, outbox, { to, dept: 'Merch', styleId, type: 'READY_FOR_PRODUCTION',
             title: `${styleId} Ready for Production`,
-            message: `All 8 departments including Management have signed off on ${styleId} (${style.Lot_No}, ${style.Techpack_Version}).` });
+            message: `All ${DEPT_LIST.length} approval steps including the final approval have signed off on ${styleId} (${style.Style_Description || style.Lot_No}, ${style.Techpack_Version}).` });
         }
       }
     } else {
@@ -668,7 +670,7 @@ app.post('/api/styles/:id/comments', wrap(async (req, res) => {
   const deptRoles = await getAllDepartmentRoles();
   const allUsers = await listUsers();
   const message = `${user.Name} on ${styleId}: ${bodyText ? `"${bodyText}"` : `shared ${attachments.length} image attachment(s).`}`;
-  const aliases: Record<string, DepartmentName> = { qa: 'Quality', trims: 'Accessories' };
+  const aliases: Record<string, DepartmentName> = { qa: 'Quality', bom: 'Fabric', sumit: 'Final', designdep: 'Design' };
 
   await withNotifications(async (tx, outbox) => {
     const style = await tx.get<MasterStyleRecord & Record<string, unknown>>(C.styles, styleId);

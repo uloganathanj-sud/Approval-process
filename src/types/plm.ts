@@ -1,26 +1,35 @@
+/**
+ * Approval steps, in order. Each step must approve before the next one can.
+ * The keys are short so they work as @mentions (@Merch, @Trims, @Final...).
+ */
 export const DEPARTMENTS = [
   'Design',
-  'Fabric',
-  'CAD',
-  'Pattern',
-  'Accessories',
-  'Production',
   'Quality',
-  'Management',
+  'Pattern',
+  'Merch',
+  'Fabric',
+  'Trims',
+  'Packing',
+  'Anirudh',
+  'Final',
 ] as const;
 
 export type DepartmentName = (typeof DEPARTMENTS)[number];
 
 export const DEPARTMENT_LABELS: Record<DepartmentName, string> = {
-  Design: 'Design',
-  Fabric: 'Fabric',
-  CAD: 'CAD',
+  Design: 'Design Dep',
+  Quality: 'Quality',
   Pattern: 'Pattern',
-  Accessories: 'Accessories (Trims)',
-  Production: 'Production',
-  Quality: 'Quality (QA)',
-  Management: 'Management',
+  Merch: 'Merch',
+  Fabric: 'BOM - Fabric',
+  Trims: 'BOM - Trims',
+  Packing: 'BOM - Packing',
+  Anirudh: 'Approval - Anirudh',
+  Final: 'Final Approval - Sumit Sir',
 };
+
+/** The step whose head may also change routing and SLA settings. */
+export const FINAL_DEPARTMENT: DepartmentName = 'Final';
 
 export type DeptApprovalStatus = 'Pending' | 'Approved' | 'Correction Needed';
 
@@ -63,6 +72,15 @@ export interface DepartmentRoleRecord {
 
 export interface MasterStyleRecord {
   Style_ID: string;
+  /** Sample number from the sampling room (e.g. SAM381 or NILL). */
+  Sample_No: string;
+  Style_Description: string;
+  /** Designer's name as written in the tracker; Assigned_Designer is their login email once linked. */
+  Designer_Name: string;
+  /** Sample round letter (A, B, C…) from the Excel tracker. */
+  Bar: string;
+  /** INHOUSE or FOB. */
+  Production_Type: string;
   Lot_No: string;
   Season: string;
   Monthly_Plan: string;
@@ -77,20 +95,22 @@ export interface MasterStyleRecord {
   Preview_Image: string;
   Design_Status: DeptApprovalStatus;
   Design_Remarks: string;
-  Fabric_Status: DeptApprovalStatus;
-  Fabric_Remarks: string;
-  CAD_Status: DeptApprovalStatus;
-  CAD_Remarks: string;
-  Pattern_Status: DeptApprovalStatus;
-  Pattern_Remarks: string;
-  Accessories_Status: DeptApprovalStatus;
-  Accessories_Remarks: string;
-  Production_Status: DeptApprovalStatus;
-  Production_Remarks: string;
   Quality_Status: DeptApprovalStatus;
   Quality_Remarks: string;
-  Management_Status: DeptApprovalStatus;
-  Management_Remarks: string;
+  Pattern_Status: DeptApprovalStatus;
+  Pattern_Remarks: string;
+  Merch_Status: DeptApprovalStatus;
+  Merch_Remarks: string;
+  Fabric_Status: DeptApprovalStatus;
+  Fabric_Remarks: string;
+  Trims_Status: DeptApprovalStatus;
+  Trims_Remarks: string;
+  Packing_Status: DeptApprovalStatus;
+  Packing_Remarks: string;
+  Anirudh_Status: DeptApprovalStatus;
+  Anirudh_Remarks: string;
+  Final_Status: DeptApprovalStatus;
+  Final_Remarks: string;
   Last_Updated: string;
   Created_By?: string;
   // Computed server-side SLA flags

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Check, Pencil, X } from 'lucide-react';
 import {
   DEPARTMENT_LABELS,
+  FINAL_DEPARTMENT,
   type DepartmentName,
   type DepartmentRoleRecord,
   type WorkspaceUser,
@@ -25,7 +26,7 @@ export function DepartmentRolesView({ roles, currentUser, onUpdated }: Departmen
   const canEdit =
     Boolean(currentUser.Is_Admin) ||
     currentUser.Role === 'Planner' ||
-    (currentUser.Role === 'Department Head' && currentUser.Department === 'Management');
+    (currentUser.Role === 'Department Head' && currentUser.Department === FINAL_DEPARTMENT);
 
   const startEdit = (r: DepartmentRoleRecord) => {
     setEditingDept(r.Department_Name);
@@ -68,7 +69,7 @@ export function DepartmentRolesView({ roles, currentUser, onUpdated }: Departmen
         </div>
         {!canEdit && (
           <span className="text-xs text-slate-500">
-            Editable by Planners or Management Head only
+            Editable by admins, Planners or the final approver only
           </span>
         )}
       </div>

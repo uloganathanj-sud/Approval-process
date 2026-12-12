@@ -29,10 +29,16 @@ const SILHOUETTE_TEMPLATES = [
 export function StyleIntakeModal({ open, users, onClose, onCreated }: StyleIntakeModalProps) {
   const designers = users.filter((u) => u.Role === 'Designer');
   const [styleId, setStyleId] = useState('');
-  const [lotNo, setLotNo] = useState('');
-  const [season, setSeason] = useState('SS27');
-  const [monthlyPlan, setMonthlyPlan] = useState('December 2026');
-  const [targetDeadline, setTargetDeadline] = useState('2026-12-24');
+  const [sampleNo, setSampleNo] = useState('');
+  const [description, setDescription] = useState('');
+  const [productionType, setProductionType] = useState('');
+  const [season, setSeason] = useState('');
+  const monthOptions = Array.from({ length: 6 }, (_, i) => {
+    const d = new Date();
+    return new Date(d.getFullYear(), d.getMonth() - 1 + i, 1).toLocaleString('en-US', { month: 'long', year: 'numeric' });
+  });
+  const [monthlyPlan, setMonthlyPlan] = useState(monthOptions[1]);
+  const [targetDeadline, setTargetDeadline] = useState('');
   const [assignedDesigner, setAssignedDesigner] = useState(designers[0]?.Email || '');
   // The user list can arrive after this form is created: default to the first real designer.
   useEffect(() => {
@@ -52,7 +58,10 @@ export function StyleIntakeModal({ open, users, onClose, onCreated }: StyleIntak
     try {
       const created = await plmApi.createStyle({
         Style_ID: styleId.trim().toUpperCase(),
-        Lot_No: lotNo.trim(),
+        Sample_No: sampleNo.trim().toUpperCase(),
+        Style_Description: description.trim().toUpperCase(),
+        Production_Type: productionType,
+        Lot_No: '',
         Season: season.trim().toUpperCase(),
         Monthly_Plan: monthlyPlan.trim(),
         Target_Deadline: targetDeadline,
@@ -61,7 +70,8 @@ export function StyleIntakeModal({ open, users, onClose, onCreated }: StyleIntak
         Preview_Image: previewImage,
       });
       setStyleId('');
-      setLotNo('');
+      setSampleNo('');
+      setDescription('');
       setColorways('');
       onCreated(created);
       onClose();
@@ -112,43 +122,68 @@ export function StyleIntakeModal({ open, users, onClose, onCreated }: StyleIntak
                 Style No <span className="text-red-600">*</span>
               </label>
               <input
-                type="text"
-                required
+                type="text" required
                 value={styleId}
                 onChange={(e) => setStyleId(e.target.value)}
-                placeholder="e.g., OR-15"
+                placeholder="e.g., OR51/137"
                 className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               />
             </div>
-
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Lot / Order No <span className="text-red-600">*</span>
+                Sample No
               </label>
               <input
                 type="text"
-                required
-                value={lotNo}
-                onChange={(e) => setLotNo(e.target.value)}
-                placeholder="e.g., OR-15/20"
+                value={sampleNo}
+                onChange={(e) => setSampleNo(e.target.value)}
+                placeholder="e.g., SAM381 (leave empty for NILL)"
                 className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               />
             </div>
-
-            <div>
+            <div className="sm:col-span-2">
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Season <span className="text-red-600">*</span>
+                Style Description <span className="text-red-600">*</span>
               </label>
               <input
-                type="text"
-                required
-                value={season}
-                onChange={(e) => setSeason(e.target.value)}
-                placeholder="e.g., SS27"
+                type="text" required
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="e.g., MENS COLLAR H/S"
                 className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               />
             </div>
-
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Designer <span className="text-red-600">*</span>
+              </label>
+              <select
+                value={assignedDesigner}
+                onChange={(e) => setAssignedDesigner(e.target.value)}
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+              >
+                {designers.length === 0 && <option value="">Add designers on the Users page first</option>}
+                {designers.map((d) => (
+                  <option key={d.Email} value={d.Email}>
+                    {d.Name} ({d.Email})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Inhouse / FOB
+              </label>
+              <select
+                value={productionType}
+                onChange={(e) => setProductionType(e.target.value)}
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+              >
+                <option value="">Not decided</option>
+                <option value="INHOUSE">INHOUSE</option>
+                <option value="FOB">FOB</option>
+              </select>
+            </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
                 Monthly Plan <span className="text-red-600">*</span>
@@ -158,42 +193,36 @@ export function StyleIntakeModal({ open, users, onClose, onCreated }: StyleIntak
                 onChange={(e) => setMonthlyPlan(e.target.value)}
                 className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               >
-                <option value="November 2026">November 2026</option>
-                <option value="December 2026">December 2026</option>
-                <option value="January 2027">January 2027</option>
-                <option value="February 2027">February 2027</option>
-                <option value="March 2027">March 2027</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Target Techpack Deadline <span className="text-red-600">*</span>
-              </label>
-              <input
-                type="date"
-                required
-                value={targetDeadline}
-                onChange={(e) => setTargetDeadline(e.target.value)}
-                className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Assigned Designer <span className="text-red-600">*</span>
-              </label>
-              <select
-                value={assignedDesigner}
-                onChange={(e) => setAssignedDesigner(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
-              >
-                {designers.map((d) => (
-                  <option key={d.Email} value={d.Email}>
-                    {d.Name} ({d.Email})
+                {monthOptions.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
                   </option>
                 ))}
               </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Target Techpack Deadline (optional)
+              </label>
+              <input
+                type="date"
+                value={targetDeadline}
+                onChange={(e) => setTargetDeadline(e.target.value)}
+                placeholder=""
+                className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Season (optional)
+              </label>
+              <input
+                type="text"
+                value={season}
+                onChange={(e) => setSeason(e.target.value)}
+                placeholder="e.g., SS27"
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+              />
             </div>
           </div>
 

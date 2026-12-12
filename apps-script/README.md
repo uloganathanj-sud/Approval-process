@@ -50,18 +50,30 @@ There is no server to run, no Firebase and no billing. It takes about 15 minutes
 
 1. Open the link. You are the admin, because you set it up.
 2. Open **Users** and add each person with their role:
-   - **Planner:** creates style intakes.
-   - **Designer:** uploads techpacks for the styles assigned to them.
+   - **Planner:** adds styles (admins can add styles too).
+   - **Designer:** uploads techpacks for the styles assigned to them. Use the same name as in the Excel DESIGNER column (for example Santhosh, Amal, Eswar): imported styles are linked to the designer by that name.
    - **Department Head:** approves for one department. Pick the department.
    - **Team Member:** view only; can comment and be @mentioned.
 3. Also add yourself with a role, for example Planner, if you will create styles.
-4. Open **Dept Routing** and set, for each of the 8 departments:
+4. Open **Dept Routing** and set, for each of the 9 approval steps (Design Dep, Quality, Pattern, Merch, BOM-Fabric, BOM-Trims, BOM-Packing, Approval - Anirudh, Final Approval - Sumit Sir):
    - the head's email,
    - the team members who should get alerts,
    - the SLA days.
 5. Test one dummy style from start to finish, then share the link with the team.
 
-## 5. Daily reminder email (optional, recommended)
+## 5. Bring in this year's styles from the Excel
+
+1. Upload `PRE-PRODUCTION_TECHPACK_APPROVAL.xlsx` to Google Drive and open it with Google Sheets.
+2. Right-click the **APPROVAL** tab, then **Copy to → Existing spreadsheet**, and pick the portal Sheet. Do the same for the **RE APPROVAL** tab.
+3. In the Apps Script editor, choose **importFromExcelTabs** and click **▶ Run**. The log shows how many styles were added.
+
+What the import does:
+- It takes the 2026 rows (change it with the `IMPORT_YEAR` property; `ALL` takes every year).
+- One style per Style No. The latest row decides the status: Yes = Approved, No = Correction Needed, blank = still waiting. FINAL APPROVAL = Yes means Ready for Production.
+- The BAR letter becomes the version (A = V1, B = V2, …). Every Excel row is kept in the style's history.
+- Running it again only adds Style Nos that are not in the portal yet. After the import you can delete the two copied tabs.
+
+## 6. Daily reminder email (optional, recommended)
 
 In the Apps Script editor, choose **installDailyDigest** and click **▶ Run** once. Every morning around 9 AM (except Sunday), it emails:
 - each department whose styles are waiting longer than the SLA,
@@ -86,6 +98,7 @@ In **Project Settings → Script properties**, you can add:
 | `ADMIN_EMAILS` | `a@technosport.in, b@technosport.in` | Extra admins besides the setup account |
 | `ALLOW_UNLISTED_USERS` | `false` | Block company accounts that aren't on the Users page (by default they can view and comment) |
 | `SEND_EMAILS` | `false` | Turn off emails; in-app alerts still work |
+| `IMPORT_YEAR` | `2026` | Which year `importFromExcelTabs` brings in (`ALL` for every year) |
 
 ## Good to know
 

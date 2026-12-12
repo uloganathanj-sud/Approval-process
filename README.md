@@ -1,6 +1,6 @@
 # Approval Process: Techpack & Multi-Department Approval Portal
 
-The portal tracks each garment style from style intake, through the techpack and the approvals of 8 departments in order (Design → Fabric → CAD → Pattern → Accessories → Production → Quality → Management), to Ready for Production. Along the way it keeps an audit log, supports comments with @mentions, sends email alerts and reports on SLAs.
+The portal tracks each garment style from style intake, through the techpack and the 9 approval steps of the PRE-PRODUCTION TECHPACK APPROVAL sheet, in order (Design Dep → Quality → Pattern → Merch → BOM-Fabric → BOM-Trims → BOM-Packing → Approval - Anirudh → Final Approval - Sumit Sir), to Ready for Production. Along the way it keeps an audit log, supports comments with @mentions, sends email alerts and reports on SLAs.
 
 There are two ways to run it, with the same screens:
 
@@ -31,7 +31,7 @@ There are two ways to run it, with the same screens:
 - Who a user is comes only from a Google sign-in that the server verifies with Firebase. Only allowed company domains (`ALLOWED_DOMAINS`) can sign in.
 - The server sets an httpOnly, SameSite=Strict session cookie. Cross-site and non-JSON write requests are rejected.
 - Every permission is checked on the server:
-  - only Planners create styles;
+  - only Planners and admins add styles;
   - only the assigned Designer submits techpacks;
   - only the current department's Head can approve or request a correction, in pipeline order;
   - only admins manage users;

@@ -1,5 +1,6 @@
 import { AlertTriangle, CheckCircle2, Clock, ExternalLink, FileText, RotateCcw, Search, X } from 'lucide-react';
-import { DEPARTMENTS, type DepartmentName, type DeptApprovalStatus, type MasterStyleRecord, type OverallStatus } from '../types/plm.ts';
+import { useEffect, useState } from 'react';
+import { DEPARTMENTS, DEPARTMENT_LABELS, type DepartmentName, type DeptApprovalStatus, type MasterStyleRecord, type OverallStatus } from '../types/plm.ts';
 import { formatShortDate } from '../lib/api.ts';
 
 interface MasterStyleTableProps {
@@ -22,14 +23,17 @@ interface MasterStyleTableProps {
 
 const DEPT_SHORT: Record<DepartmentName, string> = {
   Design: 'DSN',
-  Fabric: 'FAB',
-  CAD: 'CAD',
-  Pattern: 'PAT',
-  Accessories: 'ACC',
-  Production: 'PRD',
   Quality: 'QA',
-  Management: 'MGT',
+  Pattern: 'PAT',
+  Merch: 'MER',
+  Fabric: 'FAB',
+  Trims: 'TRM',
+  Packing: 'PCK',
+  Anirudh: 'ANI',
+  Final: 'FIN',
 };
+
+const PAGE = 150;
 
 function renderOverallStatus(status: OverallStatus) {
   switch (status) {
@@ -102,11 +106,15 @@ export function MasterStyleTable({
     if (onlyBreached && !s.SLA_Breached) return false;
     if (searchQuery.trim()) {
       const q = searchQuery.trim().toLowerCase();
-      const hay = `${s.Style_ID} ${s.Lot_No} ${s.Assigned_Designer} ${s.Colorways} ${s.Current_Bottleneck}`.toLowerCase();
+      const hay = `${s.Style_ID} ${s.Sample_No ?? ''} ${s.Style_Description ?? ''} ${s.Designer_Name ?? ''} ${s.Lot_No} ${s.Assigned_Designer} ${s.Colorways} ${s.Current_Bottleneck}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
   });
+
+  // Long lists (a full year is ~1,500 styles) render in pages to keep the screen fast.
+  const [shown, setShown] = useState(PAGE);
+  useEffect(() => setShown(PAGE), [statusFilter, deptFilter, seasonFilter, onlyBreached, searchQuery]);
 
   const hasActiveFilters =
     statusFilter !== 'ALL' || deptFilter !== 'ALL' || seasonFilter !== 'ALL' || onlyBreached || searchQuery.trim() !== '';
@@ -240,18 +248,18 @@ export function MasterStyleTable({
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-600">
                 <th className="py-2.5 px-4">Style ID</th>
-                <th className="py-2.5 px-4">Lot · Season · Plan</th>
+                <th className="py-2.5 px-4">Description · Sample · Plan</th>
                 <th className="py-2.5 px-4">Target Deadline</th>
                 <th className="py-2.5 px-4">Assigned Designer</th>
                 <th className="py-2.5 px-4">Ver</th>
                 <th className="py-2.5 px-4">Overall Status</th>
                 <th className="py-2.5 px-4">Current Bottleneck</th>
-                <th className="py-2.5 px-4">8-Dept Pipeline</th>
+                <th className="py-2.5 px-4">{DEPARTMENTS.length}-Step Pipeline</th>
                 <th className="py-2.5 px-4 text-right">Workspace</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
-              {filtered.map((style) => (
+              {filtered.slice(0, shown).map((style) => (
                 <tr
                   key={style.Style_ID}
                   onClick={() => onOpenStyle(style.Style_ID)}
@@ -261,16 +269,16 @@ export function MasterStyleTable({
                     {style.Style_ID}
                   </td>
                   <td className="py-2.5 px-4 text-xs text-slate-600 whitespace-nowrap">
-                    <span className="font-mono text-slate-800">{style.Lot_No}</span>
+                    <span className="text-slate-800">{style.Style_Description || style.Lot_No}</span>
                     <span className="mx-1.5 text-slate-300" aria-hidden="true">·</span>
-                    <span>{style.Season}</span>
+                    <span className="font-mono">{style.Sample_No || style.Season}</span>
                     <span className="mx-1.5 text-slate-300" aria-hidden="true">·</span>
                     <span>{style.Monthly_Plan}</span>
                   </td>
                   <td className="py-2.5 px-4 text-xs whitespace-nowrap">
                     <div className="flex items-center gap-1.5">
                       <span className={`font-mono tabular-nums ${style.Is_Overdue ? 'text-red-700 font-semibold' : 'text-slate-700'}`}>
-                        {formatShortDate(style.Target_Deadline)}
+                        {style.Target_Deadline ? formatShortDate(style.Target_Deadline) : '—'}
                       </span>
                       {style.SLA_Breached && (
                         <span className="inline-flex items-center gap-1 text-[11px] font-medium text-red-700" title="Overdue or SLA Target Breached">
@@ -281,10 +289,11 @@ export function MasterStyleTable({
                     </div>
                   </td>
                   <td className="py-2.5 px-4 text-xs text-slate-700 whitespace-nowrap">
-                    {style.Assigned_Designer.split('@')[0]}
+                    {style.Designer_Name || style.Assigned_Designer.split('@')[0] || '—'}
                   </td>
                   <td className="py-2.5 px-4 font-mono tabular-nums text-xs font-medium text-slate-800 whitespace-nowrap">
                     {style.Techpack_Version}
+                    {style.Bar ? <span className="text-slate-400"> · {style.Bar}</span> : null}
                   </td>
                   <td className="py-2.5 px-4 whitespace-nowrap">
                     {renderOverallStatus(style.Overall_Status)}
@@ -293,7 +302,7 @@ export function MasterStyleTable({
                     {style.Current_Bottleneck}
                   </td>
                   <td className="py-2.5 px-4 whitespace-nowrap">
-                    <div className="flex items-center gap-1" title="Design · Fabric · CAD · Pattern · Accessories · Production · Quality · Management">
+                    <div className="flex items-center gap-1" title={DEPARTMENTS.map((d) => DEPARTMENT_LABELS[d]).join(' · ')}>
                       {DEPARTMENTS.map((dept) => {
                         const statusVal = style[`${dept}_Status` as keyof MasterStyleRecord] as DeptApprovalStatus;
                         const isCurrent = style.Current_Bottleneck === dept;
@@ -301,7 +310,7 @@ export function MasterStyleTable({
                           <div key={dept} className="flex flex-col items-center gap-0.5">
                             <span
                               className={`w-4 h-1.5 rounded-[1px] ${getDeptBarColor(statusVal, isCurrent)}`}
-                              title={`${dept}: ${statusVal}`}
+                              title={`${DEPARTMENT_LABELS[dept]}: ${statusVal}`}
                             />
                             <span className="text-[9px] font-mono text-slate-400 leading-none">
                               {DEPT_SHORT[dept]}
@@ -321,6 +330,17 @@ export function MasterStyleTable({
               ))}
             </tbody>
           </table>
+          {filtered.length > shown && (
+            <div className="p-3 border-t border-slate-100 text-center">
+              <button
+                type="button"
+                onClick={() => setShown((n) => n + PAGE * 2)}
+                className="text-xs font-medium text-blue-600 hover:text-blue-800 cursor-pointer"
+              >
+                Showing {shown} of {filtered.length} · Show more
+              </button>
+            </div>
+          )}
         </div>
       )}
     </section>

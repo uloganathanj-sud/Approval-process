@@ -20,7 +20,13 @@
 // Constants & settings
 // ============================================================================
 
-var DEPARTMENTS = ['Design', 'Fabric', 'CAD', 'Pattern', 'Accessories', 'Production', 'Quality', 'Management'];
+/** The approval steps, in order (same as the PRE-PRODUCTION TECHPACK APPROVAL sheet). Each one waits for the previous. */
+var DEPARTMENTS = ['Design', 'Quality', 'Pattern', 'Merch', 'Fabric', 'Trims', 'Packing', 'Anirudh', 'Final'];
+var DEPARTMENT_LABELS = {
+  Design: 'Design Dep', Quality: 'Quality', Pattern: 'Pattern', Merch: 'Merch', Fabric: 'BOM - Fabric', Trims: 'BOM - Trims',
+  Packing: 'BOM - Packing', Anirudh: 'Approval - Anirudh', Final: 'Final Approval - Sumit Sir',
+};
+var FINAL_DEPARTMENT = 'Final';
 var ROLES = ['Planner', 'Designer', 'Department Head', 'Team Member'];
 var UPLOAD_FOLDER_NAME = 'Approval Process Uploads';
 var MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
@@ -46,15 +52,12 @@ var TABLES = {
   Styles: {
     key: 'Style_ID',
     cols: [
-      ['Style_ID', 's'], ['Lot_No', 's'], ['Season', 's'], ['Monthly_Plan', 's'], ['Created_Date', 's'], ['Target_Deadline', 's'],
+      ['Style_ID', 's'], ['Sample_No', 's'], ['Style_Description', 's'], ['Designer_Name', 's'], ['Bar', 's'], ['Production_Type', 's'],
+      ['Lot_No', 's'], ['Season', 's'], ['Monthly_Plan', 's'], ['Created_Date', 's'], ['Target_Deadline', 's'],
       ['Assigned_Designer', 's'], ['Colorways', 's'], ['Techpack_URL', 's'], ['Techpack_Version', 's'], ['Overall_Status', 's'],
       ['Current_Bottleneck', 's'], ['Preview_Image', 's'],
-      ['Design_Status', 's'], ['Design_Remarks', 's'], ['Fabric_Status', 's'], ['Fabric_Remarks', 's'],
-      ['CAD_Status', 's'], ['CAD_Remarks', 's'], ['Pattern_Status', 's'], ['Pattern_Remarks', 's'],
-      ['Accessories_Status', 's'], ['Accessories_Remarks', 's'], ['Production_Status', 's'], ['Production_Remarks', 's'],
-      ['Quality_Status', 's'], ['Quality_Remarks', 's'], ['Management_Status', 's'], ['Management_Remarks', 's'],
-      ['Last_Updated', 's'], ['Created_By', 's'],
-    ],
+    ].concat(DEPARTMENTS.reduce(function (acc, d) { return acc.concat([[d + '_Status', 's'], [d + '_Remarks', 's']]); }, []))
+      .concat([['Last_Updated', 's'], ['Created_By', 's']]),
   },
   AuditLog: {
     key: 'Log_ID',
@@ -174,20 +177,85 @@ function spreadsheet_() {
   return SpreadsheetApp.openById(id);
 }
 
+var sheetChecked_ = {};
+
+function ensureSize_(sh, rows, cols) {
+  if (sh.getMaxColumns() < cols) sh.insertColumnsAfter(sh.getMaxColumns(), cols - sh.getMaxColumns());
+  if (sh.getMaxRows() < rows) sh.insertRowsAfter(sh.getMaxRows(), rows - sh.getMaxRows() + 200);
+}
+
+function writeHeader_(sh, t) {
+  sh.getRange(1, 1, 1, t.cols.length)
+    .setValues([t.cols.map(function (c) { return c[0]; })])
+    .setFontWeight('bold')
+    .setBackground('#f1f5f9');
+  sh.setFrozenRows(1);
+}
+
+/** Returns the tab for a table, creating it, or moving old columns into the current layout when the columns changed. */
 function sheetFor_(name) {
   var ss = spreadsheet_();
   var t = TABLES[name];
   var sh = ss.getSheetByName(name);
   if (!sh) {
     sh = ss.insertSheet(name);
+    ensureSize_(sh, 1, t.cols.length);
     sh.getRange(1, 1, sh.getMaxRows(), t.cols.length).setNumberFormat('@');
-    sh.getRange(1, 1, 1, t.cols.length)
-      .setValues([t.cols.map(function (c) { return c[0]; })])
-      .setFontWeight('bold')
-      .setBackground('#f1f5f9');
-    sh.setFrozenRows(1);
+    writeHeader_(sh, t);
+    sheetChecked_[name] = true;
+    return sh;
   }
+  if (sheetChecked_[name]) return sh;
+  sheetChecked_[name] = true;
+  var width = Math.max(sh.getLastColumn(), 1);
+  var header = sh.getRange(1, 1, 1, width).getValues()[0].map(function (h) { return String(h).trim(); });
+  var wanted = t.cols.map(function (c) { return c[0]; });
+  if (header.slice(0, wanted.length).join('|') === wanted.join('|') && header.length <= wanted.length) return sh;
+  migrateSheet_(sh, t, header);
   return sh;
+}
+
+function migrateSheet_(sh, t, header) {
+  var last = sh.getLastRow();
+  var old = last > 1 ? sh.getRange(2, 1, last - 1, header.length).getValues() : [];
+  var pos = {};
+  header.forEach(function (h, i) { if (h) pos[h] = i; });
+  var rows = old.filter(function (r) { return String(r[0]) !== ''; }).map(function (r) {
+    var obj = {};
+    t.cols.forEach(function (c) { obj[c[0]] = pos[c[0]] === undefined ? '' : r[pos[c[0]]]; });
+    return obj;
+  });
+  if (t === TABLES.Styles) rows.forEach(normalizeOldStyle_);
+  var width = Math.max(header.length, t.cols.length);
+  ensureSize_(sh, rows.length + 1, width);
+  sh.getRange(1, 1, Math.max(last, 1), width).clearContent();
+  sh.getRange(1, 1, Math.max(rows.length + 1, last, 1), t.cols.length).setNumberFormat('@');
+  writeHeader_(sh, t);
+  if (rows.length) {
+    sh.getRange(2, 1, rows.length, t.cols.length).setValues(rows.map(function (o) {
+      return t.cols.map(function (c) { return o[c[0]] === null || o[c[0]] === undefined ? '' : String(o[c[0]]); });
+    }));
+  }
+  console.log('Updated the columns of the ' + sh.getName() + ' tab (' + rows.length + ' rows kept).');
+}
+
+/** A style saved with the old department list: fill the new steps and point it at a step that still exists. */
+function normalizeOldStyle_(s) {
+  var ready = s.Overall_Status === 'Ready for Production';
+  DEPARTMENTS.forEach(function (d) {
+    if (!s[statusCol_(d)]) s[statusCol_(d)] = ready ? 'Approved' : 'Pending';
+  });
+  if (!s.Bar) s.Bar = 'A';
+  if (!s.Sample_No) s.Sample_No = s.Lot_No || '';
+  var b = String(s.Current_Bottleneck || '');
+  var fix = b.match(/^Designer \(Fix (.+)\)$/);
+  if (ready) s.Current_Bottleneck = 'Completed';
+  else if (fix && DEPARTMENTS.indexOf(fix[1]) === -1) s.Current_Bottleneck = 'Designer (Fix ' + firstNotApproved_(s) + ')';
+  else if (!fix && DEPARTMENTS.indexOf(b) === -1) s.Current_Bottleneck = firstNotApproved_(s);
+}
+
+function firstNotApproved_(s) {
+  return DEPARTMENTS.filter(function (d) { return s[statusCol_(d)] !== 'Approved'; })[0] || 'Design';
 }
 
 function decode_(type, v) {
@@ -262,12 +330,55 @@ Db_.prototype.put = function (name, obj) {
     c.rows[hit.pos] = clean;
   } else {
     rowNum = Math.max(c.sheet.getLastRow(), 1) + 1;
-    if (rowNum > c.sheet.getMaxRows()) c.sheet.insertRowsAfter(c.sheet.getMaxRows(), 200);
+    ensureSize_(c.sheet, rowNum, t.cols.length);
     c.index[key] = { row: rowNum, pos: c.rows.length };
     c.rows.push(clean);
   }
   // Plain-text format first, so Sheets never turns dates or IDs into something else.
   c.sheet.getRange(rowNum, 1, 1, t.cols.length).setNumberFormat('@').setValues([rowValues]);
+};
+
+/** Writes many rows at once (new rows appended, existing rows updated): one sheet call instead of one per row. */
+Db_.prototype.putMany = function (name, objs) {
+  if (!objs.length) return;
+  var t = TABLES[name];
+  var c = this.load_(name);
+  var updates = [];
+  var appends = [];
+  objs.forEach(function (obj) {
+    var clean = {};
+    var values = t.cols.map(function (col) {
+      clean[col[0]] = obj[col[0]] === undefined ? decode_(col[1], '') : obj[col[0]];
+      return encode_(col[1], obj[col[0]]);
+    });
+    var key = String(obj[t.key]);
+    var hit = c.index[key];
+    if (hit) {
+      c.rows[hit.pos] = clean;
+      updates.push({ row: hit.row, values: values });
+    } else {
+      appends.push(values);
+      c.index[key] = { row: 0, pos: c.rows.length };
+      c.rows.push(clean);
+    }
+  });
+  if (appends.length) {
+    var start = Math.max(c.sheet.getLastRow(), 1) + 1;
+    ensureSize_(c.sheet, start + appends.length - 1, t.cols.length);
+    c.sheet.getRange(start, 1, appends.length, t.cols.length).setNumberFormat('@').setValues(appends);
+    for (var i = 0; i < appends.length; i++) c.index[String(appends[i][0])].row = start + i;
+  }
+  if (updates.length) {
+    // Rewrite the block between the first and last changed row in one go.
+    updates.sort(function (a, b) { return a.row - b.row; });
+    var first = updates[0].row;
+    var lastRow = updates[updates.length - 1].row;
+    var block = c.sheet.getRange(first, 1, lastRow - first + 1, t.cols.length).getValues().map(function (r) {
+      return r.map(function (v) { return v === null || v === undefined ? '' : String(v); });
+    });
+    updates.forEach(function (u) { block[u.row - first] = u.values; });
+    c.sheet.getRange(first, 1, block.length, t.cols.length).setNumberFormat('@').setValues(block);
+  }
 };
 
 var idSeq_ = 0;
@@ -354,7 +465,7 @@ function getAllDepartmentRoles_(db) {
 }
 
 function canManageRouting_(u) {
-  return u.Is_Admin || u.Role === 'Planner' || (u.Role === 'Department Head' && u.Department === 'Management');
+  return u.Is_Admin || u.Role === 'Planner' || (u.Role === 'Department Head' && u.Department === FINAL_DEPARTMENT);
 }
 
 // ============================================================================
@@ -586,7 +697,7 @@ function analytics_(db, query) {
     });
     return {
       department: dept,
-      label: dept === 'Accessories' ? 'Accessories (Trims)' : dept === 'Quality' ? 'Quality (QA)' : dept,
+      label: DEPARTMENT_LABELS[dept],
       headEmail: cfg.Head_Approver_Email, slaTargetDays: cfg.SLA_Target_Days,
       pendingCount: pending, bottleneckCount: bottleneck, approvedCount: approved,
       correctionsRaisedCount: corrections[dept] || 0, slaBreachCount: breach, overdueStyles: overdue,
@@ -604,20 +715,21 @@ function analytics_(db, query) {
   };
 }
 
+var STYLE_ID_RE = /^[A-Z0-9][A-Z0-9\/_.-]{1,29}$/;
+
 function createStyle_(db, outbox, user, b) {
-  if (user.Role !== 'Planner') throw httpError_(403, 'Only a Planner / Merchandiser can create new style intakes.');
-  var styleId = String(b.Style_ID || '').trim().toUpperCase();
-  var lotNo = String(b.Lot_No || '').trim();
-  var season = String(b.Season || '').trim().toUpperCase();
-  var plan = String(b.Monthly_Plan || '').trim();
-  var deadline = String(b.Target_Deadline || '').trim();
-  var designerEmail = String(b.Assigned_Designer || '').trim().toLowerCase();
-  var colorways = String(b.Colorways || '').trim();
-  if (!/^[A-Z0-9_-]{2,24}$/.test(styleId)) throw httpError_(400, 'Style No must be 2–24 alphanumeric/hyphen characters (e.g., OR-10).');
-  if (!lotNo || !season || !plan || !deadline || !designerEmail) {
-    throw httpError_(400, 'Style No, Lot No, Season, Monthly Plan, Target Deadline, and Assigned Designer are required.');
-  }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(deadline)) throw httpError_(400, 'Target Deadline must be a date (YYYY-MM-DD).');
+  if (user.Role !== 'Planner' && !user.Is_Admin) throw httpError_(403, 'Only a Planner / Merchandiser or an admin can add a new style.');
+  var text = function (k) { return String(b[k] === undefined || b[k] === null ? '' : b[k]).trim(); };
+  var styleId = text('Style_ID').toUpperCase();
+  var description = text('Style_Description').toUpperCase();
+  var plan = text('Monthly_Plan');
+  var deadline = text('Target_Deadline');
+  var designerEmail = text('Assigned_Designer').toLowerCase();
+  var productionType = text('Production_Type').toUpperCase();
+  if (!STYLE_ID_RE.test(styleId)) throw httpError_(400, 'Style No must be 2–30 letters, numbers or / - _ . (e.g., OR51/137).');
+  if (!description || !plan || !designerEmail) throw httpError_(400, 'Style No, Style Description, Monthly Plan and Designer are required.');
+  if (deadline && !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) throw httpError_(400, 'Target Deadline must be a date (YYYY-MM-DD).');
+  if (productionType && productionType !== 'INHOUSE' && productionType !== 'FOB') throw httpError_(400, 'Inhouse / FOB must be INHOUSE or FOB.');
   var designer = db.get('Users', designerEmail);
   if (!designer || designer.Role !== 'Designer' || designer.Active === false) {
     throw httpError_(400, 'Assigned Designer must be an active Designer in the Users list.');
@@ -626,21 +738,23 @@ function createStyle_(db, outbox, user, b) {
   var preview = PREVIEW_IMAGES.indexOf(b.Preview_Image) !== -1 ? b.Preview_Image : PREVIEW_IMAGES[0];
   var now = nowIso_();
   var style = {
-    Style_ID: styleId, Lot_No: lotNo, Season: season, Monthly_Plan: plan, Created_Date: now, Target_Deadline: deadline,
-    Assigned_Designer: designerEmail, Colorways: colorways, Techpack_URL: '', Techpack_Version: 'V0',
+    Style_ID: styleId, Sample_No: text('Sample_No').toUpperCase() || 'NILL', Style_Description: description,
+    Designer_Name: designer.Name, Bar: 'A', Production_Type: productionType,
+    Lot_No: text('Lot_No'), Season: text('Season').toUpperCase(), Monthly_Plan: plan, Created_Date: now, Target_Deadline: deadline,
+    Assigned_Designer: designerEmail, Colorways: text('Colorways'), Techpack_URL: '', Techpack_Version: 'V0',
     Overall_Status: 'Not Started', Current_Bottleneck: 'Design', Preview_Image: preview, Last_Updated: now, Created_By: user.Email,
   };
   DEPARTMENTS.forEach(function (d) { style[statusCol_(d)] = 'Pending'; style[remarksCol_(d)] = ''; });
   db.put('Styles', style);
   audit_(db, {
-    styleId: styleId, lotNo: lotNo, department: 'Planning', action: 'Style Intake Created', version: 'V0', by: user.Email,
-    remarks: 'Planned for ' + plan + ' (' + season + '). Target deadline ' + deadline + '. Assigned to ' + designer.Name + '.',
+    styleId: styleId, lotNo: style.Sample_No, department: 'Planning', action: 'Style Intake Created', version: 'V0', by: user.Email,
+    remarks: description + ' planned for ' + plan + (deadline ? ', target deadline ' + deadline : '') + '. Assigned to ' + designer.Name + '.',
   });
   notify_(db, outbox, {
     to: designerEmail, dept: 'Design', styleId: styleId, type: 'ASSIGNMENT',
-    title: 'New Style Assigned: ' + styleId + ' (' + season + ')',
-    message: user.Name + ' assigned ' + styleId + ' (' + lotNo + ') with deadline ' + deadline +
-      '. Open the style workspace to finalize colorways and submit the V1 techpack.',
+    title: 'New Style Assigned: ' + styleId + ' (' + description + ')',
+    message: user.Name + ' assigned ' + styleId + ' (' + description + ')' + (deadline ? ' with deadline ' + deadline : '') +
+      '. Open the style to add colorways and submit the V1 techpack.',
   });
   return created_(style);
 }
@@ -661,6 +775,9 @@ function submitTechpack_(db, outbox, user, styleId, b) {
   if (!url || !isSafeUrl_(url)) throw httpError_(400, 'A valid Techpack PDF upload or http(s) URL is required.');
   var style = db.get('Styles', styleId);
   if (!style) throw httpError_(404, 'Style not found.');
+  if (!style.Assigned_Designer) {
+    throw httpError_(403, 'Designer ' + (style.Designer_Name || '') + ' is not linked to a login yet: an admin adds them on the Users page.');
+  }
   if (style.Assigned_Designer.toLowerCase() !== user.Email) {
     throw httpError_(403, 'Only the assigned designer (' + style.Assigned_Designer + ') can submit Techpack revisions for ' + styleId + '.');
   }
@@ -740,17 +857,18 @@ function decide_(db, outbox, user, styleId, dept, b) {
         message: dept + ' approved ' + styleId + ' (' + style.Techpack_Version + '). Please review and sign off.',
       });
     } else {
-      audit_(db, { styleId: styleId, lotNo: style.Lot_No, department: 'System', action: 'Ready for Production', remarks: 'All 8 departments approved ' + style.Techpack_Version + '.', version: style.Techpack_Version, by: user.Email });
-      var prod = roles.filter(function (d) { return d.Department_Name === 'Production'; })[0];
+      audit_(db, { styleId: styleId, lotNo: style.Lot_No, department: 'System', action: 'Ready for Production', remarks: 'All ' + DEPARTMENTS.length + ' approval steps approved ' + style.Techpack_Version + '.', version: style.Techpack_Version, by: user.Email });
+      var prod = roles.filter(function (d) { return d.Department_Name === 'Merch'; })[0];
       var seen = {};
       [style.Assigned_Designer, style.Created_By, prod.Head_Approver_Email].concat(prod.Team_Member_Emails).forEach(function (to) {
         to = String(to || '').toLowerCase();
         if (!to || seen[to]) return;
         seen[to] = true;
         notify_(db, outbox, {
-          to: to, dept: 'Production', styleId: styleId, type: 'READY_FOR_PRODUCTION',
+          to: to, dept: 'Merch', styleId: styleId, type: 'READY_FOR_PRODUCTION',
           title: styleId + ' Ready for Production',
-          message: 'All 8 departments including Management have signed off on ' + styleId + ' (' + style.Lot_No + ', ' + style.Techpack_Version + ').',
+          message: 'All ' + DEPARTMENTS.length + ' approval steps including the final approval have signed off on ' + styleId +
+            ' (' + (style.Style_Description || style.Lot_No) + ', ' + style.Techpack_Version + ').',
         });
       });
     }
@@ -767,6 +885,29 @@ function decide_(db, outbox, user, styleId, dept, b) {
     });
   }
   return enrichStyle_(style, deptMap_(roles));
+}
+
+/** Imported styles only carry the designer's name: give them to the Designer login with the same name. */
+function designerKey_(name) {
+  return String(name || '').trim().toUpperCase().replace(/[^A-Z ]+/g, '').replace(/\s+/g, ' ');
+}
+
+function sameDesigner_(excelName, userName) {
+  var a = designerKey_(excelName);
+  var b = designerKey_(userName);
+  if (!a || !b) return false;
+  if (a === b || b.split(' ')[0] === a || a.split(' ')[0] === b) return true;
+  var alias = { SHASTI: 'SHASHTI', SHASHTI: 'SHASTI' };
+  return alias[a] === b.split(' ')[0] || alias[b.split(' ')[0]] === a;
+}
+
+function linkDesignerStyles_(db, email, name) {
+  var changed = db.all('Styles').filter(function (s) {
+    return !s.Assigned_Designer && sameDesigner_(s.Designer_Name, name);
+  });
+  changed.forEach(function (s) { s.Assigned_Designer = email; });
+  db.putMany('Styles', changed);
+  return changed.length;
 }
 
 // ============================================================================
@@ -796,7 +937,7 @@ function postComment_(db, outbox, user, styleId, b) {
   var roles = getAllDepartmentRoles_(db);
   var users = listUsers_(db, false);
   var message = user.Name + ' on ' + styleId + ': ' + (text ? '"' + text + '"' : 'shared ' + attachments.length + ' image attachment(s).');
-  var aliases = { qa: 'Quality', trims: 'Accessories' };
+  var aliases = { qa: 'Quality', bom: 'Fabric', sumit: 'Final', designdep: 'Design' };
 
   db.put('Comments', {
     Comment_ID: newId_(), Style_ID: styleId, Author_Email: user.Email, Author_Name: user.Name,
@@ -841,6 +982,17 @@ function notificationsFor_(db, user, scope) {
 // Router
 // ============================================================================
 
+/** Matches the API path and decodes each captured part (a Style No can contain "/", sent as %2F). */
+function matchPath_(path, re) {
+  var m = path.match(re);
+  if (!m) return null;
+  try {
+    return m.map(function (part, i) { return i === 0 || part === undefined ? part : decodeURIComponent(part); });
+  } catch (e) {
+    throw httpError_(400, 'Bad address.');
+  }
+}
+
 function route_(method, path, query, body, db, outbox) {
   var m;
   var cfg = settings_();
@@ -863,7 +1015,7 @@ function route_(method, path, query, body, db, outbox) {
   if (method === 'GET' && path === '/api/users') {
     return { currentUser: user, users: listUsers_(db, user.Is_Admin) };
   }
-  if (method === 'PUT' && (m = path.match(/^\/api\/users\/([^/]+)$/))) {
+  if (method === 'PUT' && (m = matchPath_(path, /^\/api\/users\/([^/]+)$/))) {
     if (!user.Is_Admin) throw httpError_(403, 'Only an admin can do this.');
     var email = String(m[1]).trim().toLowerCase();
     if (!/^[^@\s/]+@[^@\s/]+\.[^@\s/]+$/.test(email)) throw httpError_(400, 'Enter a valid email address.');
@@ -879,15 +1031,16 @@ function route_(method, path, query, body, db, outbox) {
     var isAdmin = Boolean(body.Is_Admin);
     if (email === user.Email && (!active || !isAdmin)) throw httpError_(400, 'You cannot remove your own admin access or deactivate yourself.');
     db.put('Users', { Email: email, Name: name, Role: role, Department: department || '', Title: String(body.Title || '').trim(), Is_Admin: isAdmin, Active: active });
+    if (role === 'Designer' && active) linkDesignerStyles_(db, email, name);
     return { users: listUsers_(db, true) };
   }
 
   // ---------------- Department routing
   if (method === 'GET' && path === '/api/department-roles') return getAllDepartmentRoles_(db);
-  if (method === 'PUT' && (m = path.match(/^\/api\/department-roles\/([^/]+)$/))) {
+  if (method === 'PUT' && (m = matchPath_(path, /^\/api\/department-roles\/([^/]+)$/))) {
     var dept = m[1];
     if (DEPARTMENTS.indexOf(dept) === -1) throw httpError_(400, 'Invalid department name.');
-    if (!canManageRouting_(user)) throw httpError_(403, 'Only admins, Planners or the Management Head can update department routing and SLA targets.');
+    if (!canManageRouting_(user)) throw httpError_(403, 'Only admins, Planners or the final approver can update department routing and SLA targets.');
     var head = String(body.Head_Approver_Email || '').trim().toLowerCase();
     if (head.indexOf('@') === -1) throw httpError_(400, 'Valid Head_Approver_Email is required.');
     var sla = Number(body.SLA_Target_Days);
@@ -903,8 +1056,8 @@ function route_(method, path, query, body, db, outbox) {
   if (method === 'GET' && path === '/api/styles') return loadStyles_(db, query).styles;
   if (method === 'GET' && path === '/api/analytics') return analytics_(db, query);
   if (method === 'POST' && path === '/api/styles') return createStyle_(db, outbox, user, body);
-  if (method === 'POST' && (m = path.match(/^\/api\/styles\/([^/]+)\/techpack$/))) return submitTechpack_(db, outbox, user, m[1], body);
-  if (method === 'POST' && (m = path.match(/^\/api\/styles\/([^/]+)\/departments\/([^/]+)\/decision$/))) return decide_(db, outbox, user, m[1], m[2], body);
+  if (method === 'POST' && (m = matchPath_(path, /^\/api\/styles\/([^/]+)\/techpack$/))) return submitTechpack_(db, outbox, user, m[1], body);
+  if (method === 'POST' && (m = matchPath_(path, /^\/api\/styles\/([^/]+)\/departments\/([^/]+)\/decision$/))) return decide_(db, outbox, user, m[1], m[2], body);
 
   // ---------------- Files
   if (method === 'POST' && path === '/api/uploads') {
@@ -912,7 +1065,7 @@ function route_(method, path, query, body, db, outbox) {
     return handleUpload_(user, body, 'techpack');
   }
   if (method === 'POST' && path === '/api/comment-uploads') return handleUpload_(user, body, 'comment');
-  if (method === 'GET' && (m = path.match(/^\/api\/files\/([^/]+)$/))) return fileContent_(m[1]);
+  if (method === 'GET' && (m = matchPath_(path, /^\/api\/files\/([^/]+)$/))) return fileContent_(m[1]);
 
   // ---------------- Audit log
   if (method === 'GET' && path === '/api/audit-logs') {
@@ -923,7 +1076,7 @@ function route_(method, path, query, body, db, outbox) {
   }
 
   // ---------------- Comments
-  if ((m = path.match(/^\/api\/styles\/([^/]+)\/comments$/))) {
+  if ((m = matchPath_(path, /^\/api\/styles\/([^/]+)\/comments$/))) {
     if (method === 'GET') return commentsFor_(db, m[1]);
     if (method === 'POST') return postComment_(db, outbox, user, m[1], body);
   }
@@ -936,7 +1089,7 @@ function route_(method, path, query, body, db, outbox) {
     });
     return { ok: true };
   }
-  if (method === 'POST' && (m = path.match(/^\/api\/notifications\/([^/]+)\/read$/))) {
+  if (method === 'POST' && (m = matchPath_(path, /^\/api\/notifications\/([^/]+)\/read$/))) {
     var n = db.get('Notifications', m[1]);
     if (!n || n.Recipient_Email !== user.Email) throw httpError_(404, 'Notification not found.');
     n.Is_Read = true;
@@ -951,7 +1104,7 @@ function route_(method, path, query, body, db, outbox) {
 // Setup & daily digest (run these from the Apps Script editor)
 // ============================================================================
 
-/** Run once after pasting the code: creates the tabs and the 8 department rows. */
+/** Run once after pasting the code: creates the tabs and one row per approval step. */
 function setup() {
   var db = new Db_();
   Object.keys(TABLES).forEach(function (name) { sheetFor_(name); });
@@ -965,6 +1118,226 @@ function setup() {
   if (blank && blank.getLastRow() === 0 && spreadsheet_().getSheets().length > 1) spreadsheet_().deleteSheet(blank);
   uploadFolder_();
   console.log('Setup done. Owner (admin): ' + ownerEmail_());
+}
+
+// ============================================================================
+// Import from the PRE-PRODUCTION TECHPACK APPROVAL Excel (run from the editor)
+// ============================================================================
+
+/**
+ * Copies the year's styles from the "APPROVAL" and "RE APPROVAL" tabs into the portal.
+ *
+ * 1. Open the Excel in Google Sheets, right-click each of the two tabs → Copy to → Existing spreadsheet → this portal sheet.
+ * 2. Run importFromExcelTabs here. Only Style Nos that are not in the portal yet are added, so running it again is safe.
+ * The year comes from the IMPORT_YEAR script property (default 2026; "ALL" for every year).
+ */
+function importFromExcelTabs() {
+  var ss = spreadsheet_();
+  var tz = ss.getSpreadsheetTimeZone ? ss.getSpreadsheetTimeZone() : Session.getScriptTimeZone();
+  var yearProp = String(PropertiesService.getScriptProperties().getProperty('IMPORT_YEAR') || '2026').trim().toUpperCase();
+  var year = yearProp === 'ALL' ? null : Number(yearProp);
+  var tabs = [];
+  ss.getSheets().forEach(function (sh) {
+    var n = String(sh.getName()).toUpperCase().replace(/^COPY OF\s+/, '').replace(/\s+/g, ' ').trim();
+    if (n === 'APPROVAL') tabs.push({ sheet: sh, order: 0, label: 'APPROVAL' });
+    if (n === 'RE APPROVAL' || n === 'RE-APPROVAL' || n === 'REAPPROVAL') tabs.push({ sheet: sh, order: 1, label: 'RE APPROVAL' });
+  });
+  if (!tabs.length) throw new Error('No "APPROVAL" or "RE APPROVAL" tab found. Copy the tabs from the Excel into this spreadsheet first.');
+
+  var rows = [];
+  var skipped = { year: 0, badStyle: 0 };
+  tabs.forEach(function (tab) {
+    var r = readApprovalTab_(tab, tz, year, skipped);
+    rows = rows.concat(r);
+  });
+  var result = importApprovalRows_(rows);
+  var msg = 'Imported ' + result.styles + ' new styles (' + result.rows + ' sheet rows) from ' +
+    tabs.map(function (t) { return t.sheet.getName(); }).join(' + ') + '. Already in the portal: ' + result.existing +
+    '. Rows from other years: ' + skipped.year + '. Rows without a valid Style No: ' + skipped.badStyle +
+    '. Linked to designer logins: ' + result.linked + '.';
+  console.log(msg);
+  return msg;
+}
+
+function readApprovalTab_(tab, tz, year, skipped) {
+  var sh = tab.sheet;
+  var lastRow = sh.getLastRow();
+  var lastCol = sh.getLastColumn();
+  if (lastRow < 2 || lastCol < 4) return [];
+  var values = sh.getRange(1, 1, lastRow, lastCol).getValues();
+  var headerRow = -1;
+  for (var i = 0; i < Math.min(values.length, 10) && headerRow === -1; i++) {
+    if (values[i].some(function (h) { return /^STYLE NO/.test(String(h).toUpperCase().trim()); })) headerRow = i;
+  }
+  if (headerRow === -1) throw new Error('Could not find the STYLE NO header row in ' + sh.getName() + '.');
+  var head = values[headerRow].map(function (h) { return String(h).toUpperCase().replace(/\s+/g, ' ').trim(); });
+  var find = function (test) {
+    for (var c = 0; c < head.length; c++) if (test(head[c])) return c;
+    return -1;
+  };
+  var col = {
+    date: find(function (h) { return h === 'DATE' || h === 'F'; }),
+    sno: find(function (h) { return h === 'S.NO' || h === 'S NO' || h === 'SNO'; }),
+    bar: find(function (h) { return h === 'BAR'; }),
+    style: find(function (h) { return /^STYLE NO/.test(h); }),
+    sample: find(function (h) { return /^SAMPLE NO/.test(h); }),
+    desc: find(function (h) { return h === 'STYLE DESCRIPTION'; }),
+    designer: find(function (h) { return /^DESIGNER/.test(h); }),
+    type: find(function (h) { return /INHOUSE|FOB/.test(h); }),
+  };
+  if (col.date === -1) col.date = 0;
+  if (col.designer === -1 && col.desc !== -1 && head[col.desc + 1] === '') col.designer = col.desc + 1;
+  var deptCol = {
+    Design: find(function (h) { return h === 'DESIGN DEP' || h === 'DESIGN'; }),
+    Quality: find(function (h) { return h === 'QUALITY'; }),
+    Pattern: find(function (h) { return h === 'PATTERN'; }),
+    Merch: find(function (h) { return h === 'MERCH'; }),
+    Fabric: find(function (h) { return /^BOM ?- ?FABRIC/.test(h); }),
+    Trims: find(function (h) { return /^BOM ?- ?(SEWING )?TRIMS/.test(h); }),
+    Packing: find(function (h) { return /^BOM ?- ?PACKING/.test(h); }),
+    Anirudh: find(function (h) { return /ANIRUDH/.test(h); }),
+    Final: find(function (h) { return /^FINAL APPROVAL/.test(h); }),
+  };
+  var out = [];
+  var prevDate = null;
+  for (var r = headerRow + 1; r < values.length; r++) {
+    var row = values[r];
+    var styleId = String(row[col.style] === undefined ? '' : row[col.style]).toUpperCase().replace(/\s+/g, '').trim();
+    var date = parseSheetDate_(row[col.date], tz) || prevDate;
+    if (date) prevDate = date;
+    if (!styleId) continue;
+    if (!STYLE_ID_RE.test(styleId)) { skipped.badStyle++; continue; }
+    if (!date) { skipped.badStyle++; continue; }
+    if (year && Number(date.slice(0, 4)) !== year) { skipped.year++; continue; }
+    var marks = {};
+    DEPARTMENTS.forEach(function (d) {
+      marks[d] = deptCol[d] === -1 ? null : String(row[deptCol[d]] === undefined ? '' : row[deptCol[d]]).trim().toUpperCase();
+    });
+    out.push({
+      tab: tab.label, order: tab.order, rowNo: r + 1, date: date,
+      sno: col.sno === -1 ? r : Number(row[col.sno]) || r,
+      bar: col.bar === -1 ? '' : String(row[col.bar]).toUpperCase().trim(),
+      styleId: styleId,
+      sample: col.sample === -1 ? '' : cellText_(row[col.sample]).toUpperCase(),
+      desc: col.desc === -1 ? '' : cellText_(row[col.desc]).toUpperCase(),
+      designer: col.designer === -1 ? '' : titleCase_(cellText_(row[col.designer])),
+      type: col.type === -1 ? '' : productionType_(row[col.type]),
+      marks: marks,
+    });
+  }
+  return out;
+}
+
+function cellText_(v) {
+  if (typeof v === 'number') return String(Math.round(v * 1000) / 1000);
+  return String(v === null || v === undefined ? '' : v).replace(/\s+/g, ' ').trim();
+}
+
+function titleCase_(s) {
+  return String(s).toLowerCase().replace(/(^|[\s.\/-])([a-z])/g, function (m, a, b) { return a + b.toUpperCase(); });
+}
+
+function productionType_(v) {
+  var t = String(v || '').toUpperCase().replace(/[^A-Z]/g, '');
+  if (t === 'INHOUSE') return 'INHOUSE';
+  if (t === 'FOB') return 'FOB';
+  return '';
+}
+
+/**
+ * The Excel mixes text dates (dd-mm-yyyy) with real date cells whose day and month were swapped when they were typed
+ * (4 March is stored as 3 April). Returns yyyy-mm-dd, or null when the cell is not a usable date.
+ */
+function parseSheetDate_(v, tz) {
+  var y, mo, d;
+  if (v instanceof Date || (v && typeof v.getTime === 'function' && !isNaN(v.getTime()))) {
+    var parts = Utilities.formatDate(v, tz, 'yyyy-M-d').split('-').map(Number);
+    y = parts[0]; mo = parts[1]; d = parts[2];
+    if (d <= 12) { var t = mo; mo = d; d = t; }
+  } else {
+    var m = String(v || '').trim().match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/);
+    if (!m) return null;
+    d = Number(m[1]); mo = Number(m[2]); y = Number(m[3]);
+  }
+  if (!(y >= 2000 && y <= 2100 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31)) return null;
+  return y + '-' + (mo < 10 ? '0' : '') + mo + '-' + (d < 10 ? '0' : '') + d;
+}
+
+function importApprovalRows_(rows) {
+  var db = new Db_();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var groups = {};
+    rows.forEach(function (r) { (groups[r.styleId] = groups[r.styleId] || []).push(r); });
+    var designers = db.all('Users').filter(function (u) { return u.Role === 'Designer' && u.Active !== false; });
+    var styles = [];
+    var audits = [];
+    var existing = 0;
+    var linked = 0;
+    var count = 0;
+    Object.keys(groups).sort().forEach(function (styleId) {
+      if (db.get('Styles', styleId)) { existing++; return; }
+      var list = groups[styleId].sort(function (a, b) {
+        return a.date.localeCompare(b.date) || a.order - b.order || a.sno - b.sno || a.rowNo - b.rowNo;
+      });
+      var first = list[0];
+      var last = list[list.length - 1];
+      var pick = function (key) {
+        for (var i = list.length - 1; i >= 0; i--) if (list[i][key]) return list[i][key];
+        return '';
+      };
+      var barIdx = last.bar && /^[A-Z]/.test(last.bar) ? last.bar.charCodeAt(0) - 64 : list.length;
+      var version = 'V' + Math.max(1, barIdx);
+      var style = {
+        Style_ID: styleId, Sample_No: pick('sample') || 'NILL', Style_Description: pick('desc'), Designer_Name: pick('designer'),
+        Bar: last.bar || 'A', Production_Type: pick('type'), Lot_No: '', Season: '',
+        Monthly_Plan: MONTHS[Number(first.date.slice(5, 7)) - 1] + ' ' + first.date.slice(0, 4),
+        Created_Date: first.date + 'T00:00:00.000Z', Target_Deadline: '', Assigned_Designer: '', Colorways: '', Techpack_URL: '',
+        Techpack_Version: version, Preview_Image: '', Last_Updated: last.date + 'T00:00:00.000Z', Created_By: 'Excel import',
+      };
+      var finalYes = last.marks.Final === 'YES';
+      var firstNo = null;
+      var firstPending = null;
+      DEPARTMENTS.forEach(function (d) {
+        var mark = last.marks[d];
+        if (mark === null) {
+          // RE APPROVAL has no BOM-Packing column: keep what the APPROVAL sheet said, else treat it as done.
+          for (var i = list.length - 2; i >= 0 && mark === null; i--) mark = list[i].marks[d];
+          if (mark === null || mark === '') mark = 'YES';
+        }
+        var status = finalYes || mark === 'YES' ? 'Approved' : mark === 'NO' ? 'Correction Needed' : 'Pending';
+        style[statusCol_(d)] = status;
+        style[remarksCol_(d)] = status === 'Correction Needed' ? 'Marked "No" in the ' + last.tab + ' sheet on ' + last.date + '.' : '';
+        if (status === 'Correction Needed' && !firstNo) firstNo = d;
+        if (status === 'Pending' && !firstPending) firstPending = d;
+      });
+      if (finalYes) { style.Overall_Status = 'Ready for Production'; style.Current_Bottleneck = 'Completed'; }
+      else if (firstNo) { style.Overall_Status = 'Correction Needed'; style.Current_Bottleneck = 'Designer (Fix ' + firstNo + ')'; }
+      else { style.Overall_Status = 'Pending Approval'; style.Current_Bottleneck = firstPending || FINAL_DEPARTMENT; }
+      var who = designers.filter(function (u) { return sameDesigner_(style.Designer_Name, u.Name); })[0];
+      if (who) { style.Assigned_Designer = who.Email; linked++; }
+      styles.push(style);
+      count += list.length;
+      list.forEach(function (r) {
+        var summary = DEPARTMENTS.map(function (d) {
+          var mark = r.marks[d];
+          return mark === null ? null : DEPARTMENT_LABELS[d] + ': ' + (mark === 'YES' ? 'Yes' : mark === 'NO' ? 'No' : '-');
+        }).filter(Boolean).join(', ');
+        audits.push({
+          Log_ID: newId_(), Timestamp: r.date + 'T00:00:00.000Z', Style_ID: styleId, Lot_No: style.Sample_No, Department: 'Excel Import',
+          Action_Taken: 'Imported from Excel', Remarks: r.tab + ' sheet row ' + r.rowNo + ' (S.No ' + r.sno + ', BAR ' + (r.bar || '-') + '). ' + summary,
+          Techpack_Version: 'V' + Math.max(1, r.bar && /^[A-Z]/.test(r.bar) ? r.bar.charCodeAt(0) - 64 : 1), Updated_By: 'Excel import', Attachment_URL: '',
+        });
+      });
+    });
+    db.putMany('Styles', styles);
+    db.putMany('AuditLog', audits);
+    SpreadsheetApp.flush();
+    return { styles: styles.length, rows: count, existing: existing, linked: linked };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 /** Run once to send the SLA / overdue email every morning (Monday–Saturday, around 9 AM). */
@@ -990,20 +1363,25 @@ function slaDigest() {
       (byDept[d] = byDept[d] || []).push(s.Style_ID + ' (' + s.Days_Since_Update + ' days waiting, SLA ' + map[d].SLA_Target_Days + ' days)');
     }
     if (s.Is_Overdue) {
-      var k = s.Assigned_Designer.toLowerCase();
+      var k = String(s.Assigned_Designer || '').toLowerCase();
+      if (!k) return;
       (byDesigner[k] = byDesigner[k] || []).push(s.Style_ID + ' (deadline ' + s.Target_Deadline + ', ' + s.Overall_Status + ', now with ' + s.Current_Bottleneck + ')');
     }
   });
   var mails = [];
+  var list = function (items) {
+    var shown = items.slice(0, 40).join('\n- ');
+    return '- ' + shown + (items.length > 40 ? '\n…and ' + (items.length - 40) + ' more. Open the portal (Style Tracker) for the full list.' : '');
+  };
   Object.keys(byDept).forEach(function (d) {
     var items = byDept[d];
     [map[d].Head_Approver_Email].concat(map[d].Team_Member_Emails).filter(Boolean).forEach(function (to) {
-      mails.push({ to: to, subject: 'SLA breach: ' + items.length + ' style(s) waiting on ' + d, text: 'These styles have been waiting on ' + d + ' longer than the SLA:\n- ' + items.join('\n- ') });
+      mails.push({ to: to, subject: 'SLA breach: ' + items.length + ' style(s) waiting on ' + d, text: 'These styles have been waiting on ' + (DEPARTMENT_LABELS[d] || d) + ' longer than the SLA:\n' + list(items) });
     });
   });
   Object.keys(byDesigner).forEach(function (to) {
     var items = byDesigner[to];
-    mails.push({ to: to, subject: 'Overdue: ' + items.length + ' style(s) past techpack deadline', text: 'These styles are past their techpack release deadline:\n- ' + items.join('\n- ') });
+    mails.push({ to: to, subject: 'Overdue: ' + items.length + ' style(s) past techpack deadline', text: 'These styles are past their techpack release deadline:\n' + list(items) });
   });
   sendMails_(mails);
   return mails.length;

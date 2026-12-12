@@ -270,16 +270,26 @@ export function StyleWorkspaceDrawer({
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
               <span className="font-mono font-semibold text-slate-900 text-sm">{style.Style_ID}</span>
               <span aria-hidden="true">·</span>
-              <span className="font-mono">{style.Lot_No}</span>
-              <span aria-hidden="true">·</span>
-              <span>{style.Season}</span>
+              <span className="font-mono">Sample {style.Sample_No || '—'}</span>
+              {style.Bar && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>BAR {style.Bar}</span>
+                </>
+              )}
+              {style.Production_Type && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{style.Production_Type}</span>
+                </>
+              )}
               <span aria-hidden="true">·</span>
               <span>{style.Monthly_Plan}</span>
               <span aria-hidden="true">·</span>
               <span className="font-mono font-semibold text-slate-800">{style.Techpack_Version}</span>
             </div>
             <h2 id="workspace-drawer-title" className="text-lg font-bold text-slate-900 mt-1">
-              Style Workspace &amp; Multi-Department Approval Pipeline
+              {style.Style_Description || 'Style Workspace & Approval Pipeline'}
             </h2>
             <div className="flex flex-wrap items-center gap-3 mt-1.5 text-xs">
               <span className="text-slate-600">
@@ -291,7 +301,7 @@ export function StyleWorkspaceDrawer({
               </span>
               <span className="text-slate-300" aria-hidden="true">·</span>
               <span className={style.Is_Overdue ? 'text-red-700 font-semibold' : 'text-slate-600'}>
-                Deadline: {formatShortDate(style.Target_Deadline)}
+                Deadline: {style.Target_Deadline ? formatShortDate(style.Target_Deadline) : "—"}
                 {style.Is_Overdue ? ' (Overdue)' : ''}
               </span>
             </div>
@@ -354,7 +364,7 @@ export function StyleWorkspaceDrawer({
 
               <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
                 <span className="text-slate-500">
-                  Designer: <strong className="text-slate-800">{style.Assigned_Designer}</strong>
+                  Designer: <strong className="text-slate-800">{style.Designer_Name || style.Assigned_Designer || '—'}</strong>
                 </span>
                 {style.Techpack_URL ? (
                   <a
@@ -397,7 +407,9 @@ export function StyleWorkspaceDrawer({
                   <div className="flex items-center gap-2 text-xs font-medium text-slate-800">
                     <Lock className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden="true" />
                     <span>
-                      Locked to Assigned Designer ({style.Assigned_Designer})
+                      {style.Assigned_Designer
+                        ? `Locked to Assigned Designer (${style.Assigned_Designer})`
+                        : `Designer ${style.Designer_Name || ''} is not linked to a login yet: an admin adds them on the Users page.`}
                     </span>
                   </div>
                   <p className="text-xs text-slate-500">
@@ -522,7 +534,7 @@ export function StyleWorkspaceDrawer({
               }`}
             >
               <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-              Department Approvals (8)
+              Department Approvals ({DEPARTMENTS.length})
             </button>
             <button
               type="button"
@@ -685,7 +697,7 @@ export function StyleWorkspaceDrawer({
               <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
                 {comments.length === 0 ? (
                   <p className="text-xs text-slate-500 py-4 text-center">
-                    No comments yet. Use @Department (e.g., @Fabric) or @User, or attach/paste images to collaborate.
+                    No comments yet. Use @Department (e.g., @Merch, @Trims) or @User, or attach/paste images to collaborate.
                   </p>
                 ) : (
                   comments.map((c) => (

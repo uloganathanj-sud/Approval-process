@@ -37,7 +37,8 @@ export function gasRequest(method: string, url: string, body?: string): Promise<
     parsed.searchParams.forEach((v, k) => { query[k] = v; });
     const req = JSON.stringify({
       method,
-      path: decodeURIComponent(parsed.pathname),
+      // Keep %2F etc. encoded: Code.gs decodes each path part, so a Style No like OR51/137 works.
+      path: parsed.pathname,
       query,
       body: body ? JSON.parse(body) : null,
     });

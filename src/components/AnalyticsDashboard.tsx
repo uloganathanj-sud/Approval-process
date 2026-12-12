@@ -198,7 +198,7 @@ export function AnalyticsDashboard({
               Department Bottleneck &amp; SLA Compliance Matrix
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Sequential approval pipeline load, historical corrections raised, and active SLA breaches across 8 departments.
+              Sequential approval pipeline load, historical corrections raised, and active SLA breaches across all approval steps.
             </p>
           </div>
           {analytics.slaBreachTotal > 0 ? (
