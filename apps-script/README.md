@@ -51,6 +51,7 @@ There is no server to run, no Firebase and no billing. It takes about 15 minutes
 1. Open the link. You are the admin, because you set it up.
 2. Open **Users** and add each person with their role:
    - **Planner:** adds styles (admins can add styles too).
+   - Designers can also add styles; a style a designer adds is always assigned to them.
    - **Designer:** uploads techpacks for the styles assigned to them. Use the same name as in the Excel DESIGNER column (for example Santhosh, Amal, Eswar): imported styles are linked to the designer by that name.
    - **Department Head:** approves for one department. Pick the department.
    - **Team Member:** view only; can comment and be @mentioned.
@@ -59,7 +60,8 @@ There is no server to run, no Firebase and no billing. It takes about 15 minutes
    - the head's email,
    - the team members who should get alerts,
    - the SLA days.
-5. Test one dummy style from start to finish, then share the link with the team.
+5. Open **Color List** and paste the company colors, one per line (`NAVY BLUE, #1F2A44`, or just the name). When anyone types a color while adding a style or submitting a techpack, these come up in a dropdown. The list is kept in the **Colors** tab of the Sheet.
+6. Test one dummy style from start to finish, then share the link with the team.
 
 ## 5. Bring in this year's styles from the Excel
 

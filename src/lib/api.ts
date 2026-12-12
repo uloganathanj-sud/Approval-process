@@ -1,4 +1,5 @@
 import type {
+  ColorOption,
   AuditHistoryEntry,
   DashboardAnalytics,
   DepartmentName,
@@ -65,6 +66,11 @@ export const plmApi = {
 
   getUsers: () =>
     apiFetch<{ currentUser: WorkspaceUser; users: WorkspaceUser[] }>('/api/users'),
+
+  getColors: () => apiFetch<ColorOption[]>('/api/colors'),
+
+  saveColors: (colors: ColorOption[]) =>
+    apiFetch<ColorOption[]>('/api/colors', { method: 'PUT', body: JSON.stringify({ colors }) }),
 
   getDepartmentRoles: () =>
     apiFetch<DepartmentRoleRecord[]>('/api/department-roles'),

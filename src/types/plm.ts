@@ -181,3 +181,10 @@ export interface DashboardAnalytics {
   slaBreachTotal: number;
   departmentMatrix: DepartmentMatrixRow[];
 }
+
+/** One entry of the company color list (admins keep it on the Color List page). */
+export interface ColorOption {
+  Name: string;
+  /** "#RRGGBB" for the swatch, or '' when only the name is known. */
+  Hex: string;
+}

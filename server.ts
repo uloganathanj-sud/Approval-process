@@ -46,6 +46,7 @@ const C = {
   audit: 'auditLog',
   comments: 'comments',
   notifs: 'notifications',
+  settings: 'settings',
 } as const;
 
 const store = getStore();
@@ -307,6 +308,40 @@ app.put('/api/users/:email', wrap(async (req, res) => {
 
 // ---------------------------------------------------------------- Department routing
 
+// Company color list: everyone reads it for the color dropdown, admins replace it.
+interface ColorEntry { Name: string; Hex: string }
+
+function cleanColors(input: unknown): ColorEntry[] {
+  if (!Array.isArray(input)) throw new HttpError(400, 'colors must be a list.');
+  if (input.length > 3000) throw new HttpError(400, 'At most 3000 colors.');
+  const seen = new Set<string>();
+  const out: ColorEntry[] = [];
+  for (const raw of input as Array<Record<string, unknown>>) {
+    const name = String(raw?.Name ?? '').replace(/[,\t|]+/g, ' ').replace(/\s+/g, ' ').trim();
+    let hex = String(raw?.Hex ?? '').trim().toUpperCase();
+    if (!name) continue;
+    if (name.length > 60) throw new HttpError(400, `Color name is too long: ${name.slice(0, 20)}…`);
+    if (hex && !hex.startsWith('#')) hex = '#' + hex;
+    if (hex && !/^#[0-9A-F]{6}$/.test(hex)) throw new HttpError(400, `Color code for ${name} must look like #1F2A44.`);
+    if (seen.has(name.toUpperCase())) continue;
+    seen.add(name.toUpperCase());
+    out.push({ Name: name, Hex: hex });
+  }
+  return out;
+}
+
+app.get('/api/colors', wrap(async (_req, res) => {
+  const doc = await store.get<{ Colors?: ColorEntry[] }>(C.settings, 'colors');
+  res.json(doc?.Colors ?? []);
+}));
+
+app.put('/api/colors', wrap(async (req, res) => {
+  requireAdmin(req.currentUser!);
+  const colors = cleanColors((req.body as { colors?: unknown }).colors);
+  await store.set(C.settings, 'colors', { Colors: colors });
+  res.json(colors);
+}));
+
 app.get('/api/department-roles', wrap(async (_req, res) => {
   res.json(await getAllDepartmentRoles());
 }));
@@ -419,14 +454,15 @@ const STYLE_ID_RE = /^[A-Z0-9][A-Z0-9/_.-]{1,29}$/;
 
 app.post('/api/styles', wrap(async (req, res) => {
   const user = req.currentUser!;
-  if (user.Role !== 'Planner' && !user.Is_Admin) throw new HttpError(403, 'Only a Planner / Merchandiser or an admin can add a new style.');
+  if (user.Role !== 'Planner' && user.Role !== 'Designer' && !user.Is_Admin) throw new HttpError(403, 'Only a Planner, a Designer or an admin can add a new style.');
   const b = req.body as Record<string, string | undefined>;
   const text = (k: string) => String(b[k] ?? '').trim();
   const styleId = text('Style_ID').toUpperCase();
   const description = text('Style_Description').toUpperCase();
   const plan = text('Monthly_Plan');
   const deadline = text('Target_Deadline');
-  const designerEmail = text('Assigned_Designer').toLowerCase();
+  // A designer (who is not also an admin or Planner) always adds the style for themselves.
+  const designerEmail = user.Role === 'Designer' && !user.Is_Admin ? user.Email : text('Assigned_Designer').toLowerCase();
   const productionType = text('Production_Type').toUpperCase();
   if (!STYLE_ID_RE.test(styleId)) throw new HttpError(400, 'Style No must be 2–30 letters, numbers or / - _ . (e.g., OR51/137).');
   if (!description || !plan || !designerEmail) throw new HttpError(400, 'Style No, Style Description, Monthly Plan and Designer are required.');

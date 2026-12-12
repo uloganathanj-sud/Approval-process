@@ -73,6 +73,10 @@ var TABLES = {
       ['Mentions', 'j'], ['Attachments', 'j'], ['Created_At', 's'],
     ],
   },
+  Colors: {
+    key: 'Color_Name',
+    cols: [['Color_Name', 's'], ['Hex', 's']],
+  },
   Notifications: {
     key: 'Notification_ID',
     cols: [
@@ -718,13 +722,14 @@ function analytics_(db, query) {
 var STYLE_ID_RE = /^[A-Z0-9][A-Z0-9\/_.-]{1,29}$/;
 
 function createStyle_(db, outbox, user, b) {
-  if (user.Role !== 'Planner' && !user.Is_Admin) throw httpError_(403, 'Only a Planner / Merchandiser or an admin can add a new style.');
+  if (user.Role !== 'Planner' && user.Role !== 'Designer' && !user.Is_Admin) throw httpError_(403, 'Only a Planner, a Designer or an admin can add a new style.');
   var text = function (k) { return String(b[k] === undefined || b[k] === null ? '' : b[k]).trim(); };
   var styleId = text('Style_ID').toUpperCase();
   var description = text('Style_Description').toUpperCase();
   var plan = text('Monthly_Plan');
   var deadline = text('Target_Deadline');
-  var designerEmail = text('Assigned_Designer').toLowerCase();
+  // A designer (who is not also an admin or Planner) always adds the style for themselves.
+  var designerEmail = user.Role === 'Designer' && !user.Is_Admin ? user.Email : text('Assigned_Designer').toLowerCase();
   var productionType = text('Production_Type').toUpperCase();
   if (!STYLE_ID_RE.test(styleId)) throw httpError_(400, 'Style No must be 2–30 letters, numbers or / - _ . (e.g., OR51/137).');
   if (!description || !plan || !designerEmail) throw httpError_(400, 'Style No, Style Description, Monthly Plan and Designer are required.');
@@ -887,6 +892,38 @@ function decide_(db, outbox, user, styleId, dept, b) {
   return enrichStyle_(style, deptMap_(roles));
 }
 
+function listColors_(db) {
+  return db.all('Colors').map(function (c) { return { Name: c.Color_Name, Hex: c.Hex || '' }; });
+}
+
+/** Replaces the whole color list (admins can also edit the Colors tab in the Sheet directly). */
+function saveColors_(db, input) {
+  if (!Array.isArray(input)) throw httpError_(400, 'colors must be a list.');
+  if (input.length > 3000) throw httpError_(400, 'At most 3000 colors.');
+  var seen = {};
+  var rows = [];
+  input.forEach(function (raw) {
+    var name = String((raw && raw.Name) || '').replace(/[,\t|]+/g, ' ').replace(/\s+/g, ' ').trim();
+    var hex = String((raw && raw.Hex) || '').trim().toUpperCase();
+    if (!name) return;
+    if (name.length > 60) throw httpError_(400, 'Color name is too long: ' + name.slice(0, 20) + '…');
+    if (hex && hex.charAt(0) !== '#') hex = '#' + hex;
+    if (hex && !/^#[0-9A-F]{6}$/.test(hex)) throw httpError_(400, 'Color code for ' + name + ' must look like #1F2A44.');
+    if (seen[name.toUpperCase()]) return;
+    seen[name.toUpperCase()] = true;
+    rows.push([name, hex]);
+  });
+  var sh = sheetFor_('Colors');
+  var last = sh.getLastRow();
+  if (last > 1) sh.getRange(2, 1, last - 1, 2).clearContent();
+  if (rows.length) {
+    ensureSize_(sh, rows.length + 1, 2);
+    sh.getRange(2, 1, rows.length, 2).setNumberFormat('@').setValues(rows);
+  }
+  delete db.cache.Colors;
+  return listColors_(db);
+}
+
 /** Imported styles only carry the designer's name: give them to the Designer login with the same name. */
 function designerKey_(name) {
   return String(name || '').trim().toUpperCase().replace(/[^A-Z ]+/g, '').replace(/\s+/g, ' ');
@@ -1033,6 +1070,13 @@ function route_(method, path, query, body, db, outbox) {
     db.put('Users', { Email: email, Name: name, Role: role, Department: department || '', Title: String(body.Title || '').trim(), Is_Admin: isAdmin, Active: active });
     if (role === 'Designer' && active) linkDesignerStyles_(db, email, name);
     return { users: listUsers_(db, true) };
+  }
+
+  // ---------------- Color list
+  if (method === 'GET' && path === '/api/colors') return listColors_(db);
+  if (method === 'PUT' && path === '/api/colors') {
+    if (!user.Is_Admin) throw httpError_(403, 'Only an admin can do this.');
+    return saveColors_(db, body.colors);
   }
 
   // ---------------- Department routing

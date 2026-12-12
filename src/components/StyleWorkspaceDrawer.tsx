@@ -19,6 +19,7 @@ import {
   DEPARTMENTS,
   DEPARTMENT_LABELS,
   type AuditHistoryEntry,
+  type ColorOption,
   type DepartmentName,
   type DepartmentRoleRecord,
   type DeptApprovalStatus,
@@ -30,11 +31,13 @@ import { formatShortDate, formatShortDateTime, plmApi } from '../lib/api.ts';
 import { extractDriveFileId, uploadFileToGoogleDrive } from '../lib/googleDrive.ts';
 import { DriveImage } from './DriveImage.tsx';
 import { IS_GAS, previewSrc } from '../lib/platform.ts';
+import { ColorwayPicker } from './ColorwayPicker.tsx';
 
 interface StyleWorkspaceDrawerProps {
   style: MasterStyleRecord | null;
   currentUser: WorkspaceUser;
   users: WorkspaceUser[];
+  colors: ColorOption[];
   departmentRoles: DepartmentRoleRecord[];
   driveConnected: boolean;
   onDriveSignIn: () => Promise<void>;
@@ -61,6 +64,7 @@ export function StyleWorkspaceDrawer({
   style,
   currentUser,
   users,
+  colors,
   departmentRoles,
   driveConnected,
   onDriveSignIn,
@@ -436,14 +440,7 @@ export function StyleWorkspaceDrawer({
                     <label className="block text-xs font-medium text-slate-700 mb-1">
                       Colorway Details <span className="text-red-600">*</span>
                     </label>
-                    <input
-                      type="text"
-                      required
-                      value={colorwaysInput}
-                      onChange={(e) => setColorwaysInput(e.target.value)}
-                      placeholder="e.g., Obsidian Black (#111827), Cobalt Slate (#1E3A8A)"
-                      className="w-full px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
-                    />
+                    <ColorwayPicker value={colorwaysInput} onChange={setColorwaysInput} colors={colors} size="xs" placeholder="Type a color, e.g. Navy" />
                   </div>
 
                   <div>

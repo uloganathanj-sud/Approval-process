@@ -1,12 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { X } from 'lucide-react';
-import type { MasterStyleRecord, WorkspaceUser } from '../types/plm.ts';
+import type { ColorOption, MasterStyleRecord, WorkspaceUser } from '../types/plm.ts';
 import { plmApi } from '../lib/api.ts';
 import { previewSrc } from '../lib/platform.ts';
+import { ColorwayPicker } from './ColorwayPicker.tsx';
 
 interface StyleIntakeModalProps {
   open: boolean;
   users: WorkspaceUser[];
+  currentUser: WorkspaceUser;
+  colors: ColorOption[];
   onClose: () => void;
   onCreated: (style: MasterStyleRecord) => void;
 }
@@ -26,8 +29,10 @@ const SILHOUETTE_TEMPLATES = [
   },
 ];
 
-export function StyleIntakeModal({ open, users, onClose, onCreated }: StyleIntakeModalProps) {
-  const designers = users.filter((u) => u.Role === 'Designer');
+export function StyleIntakeModal({ open, users, currentUser, colors, onClose, onCreated }: StyleIntakeModalProps) {
+  // A designer adds styles for themselves; admins and Planners pick the designer.
+  const selfDesigner = currentUser.Role === 'Designer';
+  const designers = selfDesigner ? [currentUser] : users.filter((u) => u.Role === 'Designer' && u.Active !== false);
   const [styleId, setStyleId] = useState('');
   const [sampleNo, setSampleNo] = useState('');
   const [description, setDescription] = useState('');
@@ -159,6 +164,7 @@ export function StyleIntakeModal({ open, users, onClose, onCreated }: StyleIntak
               </label>
               <select
                 value={assignedDesigner}
+                disabled={selfDesigner}
                 onChange={(e) => setAssignedDesigner(e.target.value)}
                 className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               >
@@ -228,15 +234,9 @@ export function StyleIntakeModal({ open, users, onClose, onCreated }: StyleIntak
 
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">
-              Initial Colorways (Optional at intake)
+              Colors (type to pick from the color list)
             </label>
-            <input
-              type="text"
-              value={colorways}
-              onChange={(e) => setColorways(e.target.value)}
-              placeholder="e.g., Carbon Black (#0F172A), Cobalt Blue (#2563EB)"
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
-            />
+            <ColorwayPicker value={colorways} onChange={setColorways} colors={colors} placeholder="e.g., Navy, Black…" />
           </div>
 
           <div>

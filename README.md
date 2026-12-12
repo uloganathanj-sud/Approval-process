@@ -31,7 +31,8 @@ There are two ways to run it, with the same screens:
 - Who a user is comes only from a Google sign-in that the server verifies with Firebase. Only allowed company domains (`ALLOWED_DOMAINS`) can sign in.
 - The server sets an httpOnly, SameSite=Strict session cookie. Cross-site and non-JSON write requests are rejected.
 - Every permission is checked on the server:
-  - only Planners and admins add styles;
+  - only Planners, Designers (for themselves) and admins add styles;
+  - only admins change the color list;
   - only the assigned Designer submits techpacks;
   - only the current department's Head can approve or request a correction, in pipeline order;
   - only admins manage users;

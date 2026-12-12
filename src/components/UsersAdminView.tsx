@@ -6,8 +6,8 @@ import { plmApi } from '../lib/api.ts';
 const ROLES: UserRole[] = ['Planner', 'Designer', 'Department Head', 'Team Member'];
 
 const ROLE_HELP: Record<UserRole, string> = {
-  Planner: 'Creates style intakes and edits SLA routing',
-  Designer: 'Enters colorways and submits techpacks for assigned styles',
+  Planner: 'Adds styles and edits SLA routing',
+  Designer: 'Adds their own styles, picks colors and submits techpacks',
   'Department Head': 'Approves or requests corrections for their department',
   'Team Member': 'View-only, can comment and @mention',
 };

@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Palette,
   Plus,
   Shield,
   Table2,
@@ -17,6 +18,7 @@ import {
 import type { User } from 'firebase/auth';
 import {
   type AuditHistoryEntry,
+  type ColorOption,
   type DashboardAnalytics,
   type DepartmentName,
   type DepartmentRoleRecord,
@@ -45,8 +47,9 @@ import { DriveFilesView } from './components/DriveFilesView.tsx';
 import { GoogleSignInButton } from './components/GoogleSignInButton.tsx';
 import { LoginScreen } from './components/LoginScreen.tsx';
 import { UsersAdminView } from './components/UsersAdminView.tsx';
+import { ColorListView } from './components/ColorListView.tsx';
 
-type ActiveSection = 'overview' | 'tracker' | 'queue' | 'audit' | 'roles' | 'drive' | 'users';
+type ActiveSection = 'overview' | 'tracker' | 'queue' | 'audit' | 'roles' | 'drive' | 'users' | 'colors';
 
 export default function App() {
   const [section, setSection] = useState<ActiveSection>('overview');
@@ -66,6 +69,7 @@ export default function App() {
     Title: '',
   });
   const [users, setUsers] = useState<WorkspaceUser[]>([]);
+  const [colors, setColors] = useState<ColorOption[]>([]);
   const [departmentRoles, setDepartmentRoles] = useState<DepartmentRoleRecord[]>([]);
 
   // Core Data state
@@ -203,13 +207,14 @@ export default function App() {
     async (tf: TimeframeFilter, plan: string, nScope: 'mine' | 'all') => {
       setGlobalError(null);
       try {
-        const [userRes, rolesRes, stylesRes, analyticsRes, auditRes, notifRes] = await Promise.all([
+        const [userRes, rolesRes, stylesRes, analyticsRes, auditRes, notifRes, colorsRes] = await Promise.all([
           plmApi.getUsers(),
           plmApi.getDepartmentRoles(),
           plmApi.getStyles({ timeframe: tf, monthlyPlan: plan }),
           plmApi.getAnalytics({ timeframe: tf, monthlyPlan: plan }),
           plmApi.getAuditLogs(),
           plmApi.getNotifications(nScope),
+          plmApi.getColors().catch(() => [] as ColorOption[]),
         ]);
         setCurrentUser(userRes.currentUser);
         setUsers(userRes.users);
@@ -218,6 +223,7 @@ export default function App() {
         setAnalytics(analyticsRes);
         setAuditLogs(auditRes);
         setNotifications(notifRes);
+        setColors(colorsRes);
       } catch (err) {
         setGlobalError(err instanceof Error ? err.message : 'Unable to load workspace data.');
       } finally {
@@ -290,7 +296,7 @@ export default function App() {
     return Array.from(set).sort((a, b) => Date.parse(`1 ${a}`) - Date.parse(`1 ${b}`));
   }, [styles]);
 
-  const canAddStyle = currentUser.Role === 'Planner' || Boolean(currentUser.Is_Admin);
+  const canAddStyle = currentUser.Role === 'Planner' || currentUser.Role === 'Designer' || Boolean(currentUser.Is_Admin);
 
   const selectedStyle = useMemo(
     () => styles.find((s) => s.Style_ID === selectedStyleId) || null,
@@ -309,6 +315,7 @@ export default function App() {
     { id: 'audit', label: 'Audit Log', icon: History },
     ...(IS_GAS ? [] : [{ id: 'drive' as ActiveSection, label: 'Google Drive', icon: FolderOpen }]),
     { id: 'roles', label: 'Dept Routing', icon: Shield },
+    { id: 'colors', label: 'Color List', icon: Palette },
     ...(currentUser.Is_Admin ? [{ id: 'users' as ActiveSection, label: 'Users', icon: Users }] : []),
   ];
 
@@ -785,6 +792,10 @@ export default function App() {
             />
           )}
 
+          {section === 'colors' && (
+            <ColorListView colors={colors} currentUser={currentUser} onUpdated={setColors} />
+          )}
+
           {section === 'roles' && (
             <DepartmentRolesView
               roles={departmentRoles}
@@ -799,6 +810,8 @@ export default function App() {
       <StyleIntakeModal
         open={intakeModalOpen}
         users={users}
+        currentUser={currentUser}
+        colors={colors}
         onClose={() => setIntakeModalOpen(false)}
         onCreated={async (created) => {
           await loadWorkspaceData(timeframe, monthlyPlan, notifScope);
@@ -810,6 +823,7 @@ export default function App() {
         style={selectedStyle}
         currentUser={currentUser}
         users={users}
+        colors={colors}
         departmentRoles={departmentRoles}
         driveConnected={IS_GAS || driveConnected}
         onDriveSignIn={handleDriveSignIn}
