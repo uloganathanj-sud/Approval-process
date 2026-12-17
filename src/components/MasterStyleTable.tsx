@@ -309,7 +309,7 @@ export function MasterStyleTable({
                     <div className="flex items-center gap-1" title={DEPARTMENTS.map((d) => DEPARTMENT_LABELS[d]).join(' → ')}>
                       {DEPARTMENTS.map((dept) => {
                         const statusVal = style[`${dept}_Status` as keyof MasterStyleRecord] as DeptApprovalStatus;
-                        const isCurrent = style.Current_Bottleneck === dept;
+                        const isCurrent = style.Overall_Status !== 'Not Started' && style.Current_Bottleneck === dept;
                         return (
                           <span
                             key={dept}
@@ -323,7 +323,9 @@ export function MasterStyleTable({
                   <td className="py-3 px-4 whitespace-nowrap">{renderOverallStatus(style.Overall_Status)}</td>
                   <td className="py-3 px-4 text-xs whitespace-nowrap">
                     <div className="font-medium text-slate-800">
-                      {DEPARTMENT_LABELS[style.Current_Bottleneck as DepartmentName] || style.Current_Bottleneck}
+                      {style.Overall_Status === 'Not Started'
+                        ? 'Designer · techpack V1'
+                        : DEPARTMENT_LABELS[style.Current_Bottleneck as DepartmentName] || style.Current_Bottleneck}
                     </div>
                     {style.SLA_Breached && (
                       <div className="inline-flex items-center gap-1 text-[11px] font-mono text-amber-700" title="Overdue or SLA target passed">

@@ -434,6 +434,7 @@ app.get('/api/analytics', wrap(async (req, res) => {
       const st = s[statusCol(dept)] as DeptApprovalStatus;
       if (st === 'Pending') pendingCount++;
       if (st === 'Approved') approvedCount++;
+      if (s.Overall_Status === 'Not Started') continue; // the designer has not sent techpack V1 yet
       if (s.Current_Bottleneck === dept) bottleneckCount++;
       const isActive = s.Current_Bottleneck === dept || s.Current_Bottleneck === `Designer (Fix ${dept})`;
       if (isActive && s.SLA_Breached) { slaBreachCount++; overdueStyles.push(s.Style_ID); }

@@ -704,6 +704,7 @@ function analytics_(db, query) {
       var st = s[statusCol_(dept)];
       if (st === 'Pending') pending++;
       if (st === 'Approved') approved++;
+      if (s.Overall_Status === 'Not Started') return; // the designer has not sent techpack V1 yet
       if (s.Current_Bottleneck === dept) bottleneck++;
       var active = s.Current_Bottleneck === dept || s.Current_Bottleneck === 'Designer (Fix ' + dept + ')';
       if (active && s.SLA_Breached) { breach++; overdue.push(s.Style_ID); }

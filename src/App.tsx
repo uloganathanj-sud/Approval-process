@@ -52,6 +52,7 @@ import { LoginScreen } from './components/LoginScreen.tsx';
 import { UsersAdminView } from './components/UsersAdminView.tsx';
 import { ColorListView } from './components/ColorListView.tsx';
 import { PeriodFilter } from './components/PeriodFilter.tsx';
+import { NotStartedPanel } from './components/NotStartedPanel.tsx';
 import { BrandMark } from './components/BrandMark.tsx';
 import { LogoLoader, LoaderOverlay } from './components/LogoLoader.tsx';
 import { BRAND_NAME } from './lib/brand.ts';
@@ -393,8 +394,30 @@ export default function App() {
     [styles, period]
   );
 
+  // A style the designer has not started (no techpack V1 yet) is only seen by the planners, admins
+  // and its own designer; approvers and team members see a style once the techpack is in.
+  const seesAllNotStarted = Boolean(currentUser.Is_Admin) || currentUser.Role === 'Planner';
+  const visibleStyles = useMemo(
+    () =>
+      seesAllNotStarted
+        ? periodStyles
+        : periodStyles.filter(
+            (s) =>
+              s.Overall_Status !== 'Not Started' ||
+              (currentUser.Role === 'Designer' && s.Assigned_Designer.toLowerCase() === currentUser.Email.toLowerCase())
+          ),
+    [periodStyles, seesAllNotStarted, currentUser]
+  );
+  const notStartedStyles = useMemo(
+    () =>
+      visibleStyles
+        .filter((s) => s.Overall_Status === 'Not Started')
+        .sort((a, b) => (a.Created_Date || '').localeCompare(b.Created_Date || '')),
+    [visibleStyles]
+  );
+
   const actionQueueStyles = useMemo(() => {
-    return periodStyles.filter((s) => {
+    return visibleStyles.filter((s) => {
       if (currentUser.Role === 'Designer') {
         return (
           s.Assigned_Designer.toLowerCase() === currentUser.Email.toLowerCase() &&
@@ -409,7 +432,7 @@ export default function App() {
       }
       return s.Overall_Status === 'Pending Approval' || s.Overall_Status === 'Correction Needed';
     });
-  }, [periodStyles, currentUser]);
+  }, [visibleStyles, currentUser]);
 
   const yearMonthCounts = useMemo(() => monthCounts(allPlans, period.year), [allPlans, period.year]);
   const pickMonthFromChart = (m: number) => {
@@ -436,7 +459,7 @@ export default function App() {
 
   const navItems: Array<{ id: ActiveSection; label: string; icon: typeof LayoutDashboard; count?: number }> = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-    { id: 'tracker', label: 'Style Tracker', icon: Table2, count: periodStyles.length },
+    { id: 'tracker', label: 'Style Tracker', icon: Table2, count: visibleStyles.length },
     { id: 'queue', label: 'Action Queue', icon: ClipboardList, count: actionQueueStyles.length },
     { id: 'audit', label: 'Audit Log', icon: History },
     ...(IS_GAS ? [] : [{ id: 'drive' as ActiveSection, label: 'Google Drive', icon: FolderOpen }]),
@@ -782,7 +805,7 @@ export default function App() {
                 period={period}
                 years={years}
                 plans={allPlans}
-                shownCount={periodStyles.length}
+                shownCount={visibleStyles.length}
                 onChange={changePeriod}
               />
             </div>
@@ -790,9 +813,17 @@ export default function App() {
 
           {section === 'overview' && (
             <div className="space-y-5">
+              {(seesAllNotStarted || currentUser.Role === 'Designer') && (
+                <NotStartedPanel
+                  styles={notStartedStyles}
+                  mineOnly={!seesAllNotStarted}
+                  onOpenStyle={handleOpenStyle}
+                  onShowAll={() => handleDrillDownStatus('Not Started')}
+                />
+              )}
               <AnalyticsDashboard
                 analytics={analytics}
-                styles={periodStyles}
+                styles={visibleStyles}
                 loading={loading || (!analytics && analyticsLoading)}
                 refreshing={analyticsLoading && Boolean(analytics)}
                 monthCounts={yearMonthCounts}
@@ -803,11 +834,11 @@ export default function App() {
                 onDrillDownDepartment={handleDrillDownDepartment}
                 onOpenStyle={handleOpenStyle}
               />
-              {trackerTable(periodStyles)}
+              {trackerTable(visibleStyles)}
             </div>
           )}
 
-          {section === 'tracker' && trackerTable(periodStyles)}
+          {section === 'tracker' && trackerTable(visibleStyles)}
 
           {section === 'queue' && (
             <div className="space-y-4">
