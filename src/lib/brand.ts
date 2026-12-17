@@ -5,4 +5,4 @@
  */
 export const BRAND_LOGO_URL = '';
 export const BRAND_MARK = 'AP';
-export const BRAND_NAME = 'Approval Process';
+export const BRAND_NAME = 'Techpack Approval Process';

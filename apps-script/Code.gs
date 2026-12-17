@@ -119,7 +119,7 @@ function isAllowedEmail_(email, cfg) {
 
 function doGet() {
   return HtmlService.createHtmlOutputFromFile('Index')
-    .setTitle('Approval Process')
+    .setTitle('Techpack Approval Process')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
 }

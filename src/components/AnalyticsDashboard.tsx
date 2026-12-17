@@ -257,7 +257,7 @@ export function AnalyticsDashboard({
         </div>
 
         <div className="flex flex-col gap-4">
-        <BottleneckRadar rows={analytics.departmentMatrix} />
+        <WaitingColumns rows={analytics.departmentMatrix} onPick={onDrillDownDepartment} />
 
         {/* Status mix + month sparks */}
         <div className="bg-panel border border-slate-200 rounded-xl p-4 flex flex-col flex-1">
@@ -353,57 +353,73 @@ export function AnalyticsDashboard({
   );
 }
 
-/** Spider chart: pending (cyan) and SLA breaches (red) per approval step. */
-function BottleneckRadar({ rows }: { rows: DashboardAnalytics['departmentMatrix'] }) {
-  const size = 260;
-  const c = size / 2;
-  const R = 88;
-  const n = rows.length || 1;
+/** Simple column chart: how many styles wait at each step (red part = past SLA). */
+function WaitingColumns({
+  rows,
+  onPick,
+}: {
+  rows: DashboardAnalytics['departmentMatrix'];
+  onPick: (dept: DepartmentName) => void;
+}) {
   const max = Math.max(1, ...rows.map((r) => r.bottleneckCount));
-  // Square-root scale so small queues still show next to a big one.
-  const pt = (i: number, v: number) => {
-    const a = (Math.PI * 2 * i) / n - Math.PI / 2;
-    const r = (v <= 0 ? 0 : Math.sqrt(v / max)) * R;
-    return [c + Math.cos(a) * r, c + Math.sin(a) * r];
-  };
-  const ring = (f: number) =>
-    rows.map((_, i) => {
-      const a = (Math.PI * 2 * i) / n - Math.PI / 2;
-      return `${c + Math.cos(a) * R * f},${c + Math.sin(a) * R * f}`;
-    }).join(' ');
-  const poly = (key: 'bottleneckCount' | 'slaBreachCount') => rows.map((r, i) => pt(i, r[key]).join(',')).join(' ');
+  const top = rows.reduce((best, r) => (r.bottleneckCount > (best?.bottleneckCount ?? 0) ? r : best), null as null | (typeof rows)[number]);
   const short = (label: string) => label.replace(/^BOM - /, '').replace(/^Approval - /, '').replace(/ Dep$/, '');
   return (
     <div className="bg-panel border border-slate-200 rounded-xl p-4">
       <div className="flex items-baseline justify-between">
-        <h2 className="text-base font-bold text-slate-900">Bottleneck Radar</h2>
-        <span className="text-[11px] uppercase tracking-wider text-slate-500">pending per step</span>
+        <h2 className="text-base font-bold text-slate-900">Where styles are waiting</h2>
+        <span className="text-[11px] uppercase tracking-wider text-slate-500">click a column</span>
       </div>
-      <svg viewBox={`-50 -6 ${size + 100} ${size + 12}`} className="w-full max-w-[360px] mx-auto block" role="img" aria-label="Pending and SLA breaches per step">
-        {[0.25, 0.5, 0.75, 1].map((f) => (
-          <polygon key={f} points={ring(f)} fill="none" stroke="var(--t-s200)" strokeWidth="1" />
-        ))}
-        {rows.map((_, i) => {
-          const a = (Math.PI * 2 * i) / n - Math.PI / 2;
-          return <line key={i} x1={c} y1={c} x2={c + Math.cos(a) * R} y2={c + Math.sin(a) * R} stroke="var(--t-s200)" strokeWidth="1" />;
-        })}
-        <polygon points={poly('bottleneckCount')} fill="color-mix(in srgb, var(--t-brand) 22%, transparent)" stroke="var(--t-brand)" strokeWidth="2" strokeLinejoin="round" style={{ filter: 'drop-shadow(0 0 6px color-mix(in srgb, var(--t-brand) 50%, transparent))' }} />
-        <polygon points={poly('slaBreachCount')} fill="color-mix(in srgb, var(--t-r600) 25%, transparent)" stroke="var(--t-r600)" strokeWidth="1.5" strokeLinejoin="round" />
-        {rows.map((r, i) => {
-          const a = (Math.PI * 2 * i) / n - Math.PI / 2;
-          const x = c + Math.cos(a) * (R + 22);
-          const y = c + Math.sin(a) * (R + 16);
+      <p className="text-xs text-slate-500 mt-0.5 mb-3">
+        {top ? (
+          <>
+            Biggest queue: <strong className="text-slate-900">{top.label}</strong> with {fmt(top.bottleneckCount)} style
+            {top.bottleneckCount === 1 ? '' : 's'}
+            {top.slaBreachCount ? `, ${fmt(top.slaBreachCount)} past SLA` : ''}.
+          </>
+        ) : (
+          'Nothing is waiting at any step.'
+        )}
+      </p>
+      <div className="flex items-end gap-2 h-44" role="group" aria-label="Styles waiting per step">
+        {rows.map((r) => {
+          const h = r.bottleneckCount ? Math.max(6, (r.bottleneckCount / max) * 100) : 2;
+          const late = r.bottleneckCount ? (r.slaBreachCount / r.bottleneckCount) * 100 : 0;
+          const isTop = top?.department === r.department;
           return (
-            <text key={r.department} x={x} y={y + 3} textAnchor={Math.abs(Math.cos(a)) < 0.2 ? 'middle' : Math.cos(a) > 0 ? 'start' : 'end'} fontSize="10" fill="var(--t-s500)">
-              {short(r.label)}
-              <title>{`${r.label}: ${r.bottleneckCount} pending, ${r.slaBreachCount} past SLA`}</title>
-            </text>
+            <button
+              key={r.department}
+              type="button"
+              onClick={() => onPick(r.department)}
+              title={`${r.label}: ${r.bottleneckCount} waiting, ${r.slaBreachCount} past SLA`}
+              aria-label={`${r.label}: ${r.bottleneckCount} waiting, ${r.slaBreachCount} past SLA`}
+              className="group flex-1 h-full flex flex-col justify-end items-center gap-1 cursor-pointer"
+            >
+              <span className={`font-mono text-xs font-semibold tabular-nums ${isTop ? 'text-blue-700' : 'text-slate-700'}`}>
+                {fmt(r.bottleneckCount)}
+              </span>
+              <span
+                className={`relative w-full max-w-[34px] rounded-t-md overflow-hidden transition-opacity group-hover:opacity-80 ${
+                  r.bottleneckCount ? 'bg-grad' : 'bg-slate-200'
+                } ${isTop ? 'shadow-brand' : ''}`}
+                style={{ height: `${h}%` }}
+              >
+                {late > 0 && <span className="absolute inset-x-0 bottom-0 bg-red-600" style={{ height: `${late}%` }} />}
+              </span>
+            </button>
           );
         })}
-      </svg>
-      <div className="flex justify-center gap-5 text-xs text-slate-600">
-        <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-blue-600" aria-hidden="true" />Pending</span>
-        <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-red-600" aria-hidden="true" />SLA breach</span>
+      </div>
+      <div className="flex gap-2 mt-1.5 border-t border-slate-200 pt-1.5">
+        {rows.map((r) => (
+          <span key={r.department} className="flex-1 text-center text-[10px] leading-tight text-slate-500 truncate" title={r.label}>
+            {short(r.label)}
+          </span>
+        ))}
+      </div>
+      <div className="flex justify-center gap-5 text-xs text-slate-600 mt-3">
+        <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-grad" aria-hidden="true" />Waiting</span>
+        <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-red-600" aria-hidden="true" />Past SLA</span>
       </div>
     </div>
   );

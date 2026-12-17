@@ -29,6 +29,8 @@ import {
   type OverallStatus,
   type SessionInfo,
   type WorkspaceUser,
+  DEPARTMENTS,
+  DEPARTMENT_LABELS,
 } from './types/plm.ts';
 import { plmApi, setAuthRequiredHandler } from './lib/api.ts';
 import { IS_GAS, readStyleParam, writeStyleParam } from './lib/platform.ts';
@@ -96,7 +98,7 @@ export default function App() {
   const [signedIn, setSignedIn] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [currentUser, setCurrentUser] = useState<WorkspaceUser>({
+  const [me, setMe] = useState<WorkspaceUser>({
     Email: '',
     Name: '',
     Role: 'Team Member',
@@ -106,6 +108,48 @@ export default function App() {
   const [users, setUsers] = useState<WorkspaceUser[]>([]);
   const [colors, setColors] = useState<ColorOption[]>([]);
   const [departmentRoles, setDepartmentRoles] = useState<DepartmentRoleRecord[]>([]);
+
+  // Admins can preview the portal the way a designer or a department head sees it.
+  // Only the screen changes: every action still runs as the signed-in admin.
+  const [viewAs, setViewAs] = useState('');
+  const viewAsOptions = useMemo(
+    () => [
+      ...DEPARTMENTS.map((d) => ({ id: `dept:${d}`, label: `${DEPARTMENT_LABELS[d]} head` })),
+      { id: 'Designer', label: 'Designer' },
+      { id: 'Planner', label: 'Planner' },
+      { id: 'Team Member', label: 'Team member (view only)' },
+    ],
+    []
+  );
+  const currentUser = useMemo<WorkspaceUser>(() => {
+    if (!viewAs || !me.Is_Admin) return me;
+    if (viewAs.startsWith('dept:')) {
+      const dept = viewAs.slice(5) as DepartmentName;
+      const head = departmentRoles.find((r) => r.Department_Name === dept)?.Head_Approver_Email || '';
+      const known = users.find((u) => u.Email.toLowerCase() === head.toLowerCase());
+      return {
+        Email: head || me.Email,
+        Name: known?.Name || `${DEPARTMENT_LABELS[dept]} head`,
+        Role: 'Department Head',
+        Department: dept,
+        Title: `${DEPARTMENT_LABELS[dept]} head (preview)`,
+        Is_Admin: false,
+      };
+    }
+    if (viewAs === 'Designer') {
+      const designer = users.find((u) => u.Role === 'Designer');
+      return {
+        Email: designer?.Email || me.Email,
+        Name: designer?.Name || 'Designer',
+        Role: 'Designer',
+        Department: null,
+        Title: 'Designer (preview)',
+        Is_Admin: false,
+      };
+    }
+    return { ...me, Role: viewAs as WorkspaceUser['Role'], Department: null, Title: `${viewAs} (preview)`, Is_Admin: false };
+  }, [viewAs, me, users, departmentRoles]);
+  const previewing = currentUser !== me;
 
   // Core Data state
   const [styles, setStyles] = useState<MasterStyleRecord[]>([]);
@@ -156,7 +200,7 @@ export default function App() {
       .then((info) => {
         setSession(info);
         if (info.user) {
-          setCurrentUser(info.user);
+          setMe(info.user);
           setSignedIn(true);
         } else {
           setLoading(false);
@@ -176,7 +220,7 @@ export default function App() {
       setDriveUser(res.user);
       setDriveConnected(true);
       const { user } = await plmApi.signIn(res.idToken);
-      setCurrentUser(user);
+      setMe(user);
       setSignedIn(true);
     } catch (err) {
       await googleDriveSignOut().catch(() => undefined);
@@ -191,7 +235,7 @@ export default function App() {
     setAuthError(null);
     try {
       const { user } = await plmApi.devSignIn(email);
-      setCurrentUser(user);
+      setMe(user);
       setSignedIn(true);
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Sign-in failed.');
@@ -255,7 +299,7 @@ export default function App() {
         plmApi.getNotifications(nScope),
         plmApi.getColors().catch(() => [] as ColorOption[]),
       ]);
-      setCurrentUser(userRes.currentUser);
+      setMe(userRes.currentUser);
       setUsers(userRes.users);
       setDepartmentRoles(rolesRes);
       setStyles(stylesRes);
@@ -398,7 +442,7 @@ export default function App() {
     ...(IS_GAS ? [] : [{ id: 'drive' as ActiveSection, label: 'Google Drive', icon: FolderOpen }]),
     { id: 'roles', label: 'Dept Routing', icon: Shield },
     { id: 'colors', label: 'Color List', icon: Palette },
-    ...(currentUser.Is_Admin ? [{ id: 'users' as ActiveSection, label: 'Users', icon: Users }] : []),
+    ...(me.Is_Admin && !previewing ? [{ id: 'users' as ActiveSection, label: 'Users', icon: Users }] : []),
   ];
 
   const activeSectionLabel = navItems.find((n) => n.id === section)?.label ?? 'Overview';
@@ -518,14 +562,35 @@ export default function App() {
     <div className="m-3 p-3 rounded-xl border sidebar-line sidebar-card space-y-1.5">
       <div className="flex items-center gap-2 text-xs font-semibold sidebar-strong">
         <UserCheck className="w-3.5 h-3.5 text-[var(--t-brand)] shrink-0" aria-hidden="true" />
-        <span className="truncate">{currentUser.Name}</span>
+        <span className="truncate">{me.Name}</span>
       </div>
       <div className="text-[11px] leading-snug">
-        {currentUser.Role}
-        {currentUser.Is_Admin ? ' · Admin' : ''}
-        {currentUser.Department ? ` · ${currentUser.Department}` : ''}
+        {me.Role}
+        {me.Is_Admin ? ' · Admin' : ''}
+        {me.Department ? ` · ${me.Department}` : ''}
       </div>
-      <div className="text-[11px] font-mono truncate opacity-80">{currentUser.Email}</div>
+      <div className="text-[11px] font-mono truncate opacity-80">{me.Email}</div>
+      {me.Is_Admin && (
+        <label className="block pt-1.5">
+          <span className="block text-[10px] uppercase tracking-[0.16em] mb-1">View as</span>
+          <select
+            value={viewAs}
+            onChange={(e) => {
+              setViewAs(e.target.value);
+              setSection('queue');
+            }}
+            aria-label="View the portal as"
+            className="w-full text-xs rounded-md px-2 py-1.5 bg-panel border border-slate-200 text-slate-900 cursor-pointer"
+          >
+            <option value="">Me (admin)</option>
+            {viewAsOptions.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {!IS_GAS && (
         <button
           type="button"
@@ -543,8 +608,8 @@ export default function App() {
     <div className="flex items-center gap-3">
       <BrandMark size={36} />
       <div className="leading-tight">
-        <div className="text-[15px] font-bold sidebar-strong font-display whitespace-nowrap">{BRAND_NAME}</div>
-        <div className="text-[10px] uppercase tracking-[0.18em]">Techpack control</div>
+        <div className="text-[14px] font-bold sidebar-strong font-display leading-tight">{BRAND_NAME}</div>
+        <div className="text-[10px] uppercase tracking-[0.18em]">Pre-production</div>
       </div>
     </div>
   );
@@ -676,6 +741,19 @@ export default function App() {
         </header>
 
         <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto space-y-5">
+          {previewing && (
+            <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs text-blue-800">
+              <span>
+                <strong>Preview:</strong> you are seeing the portal as <strong>{currentUser.Title.replace(' (preview)', '')}</strong>
+                {currentUser.Email !== me.Email ? ` (${currentUser.Email})` : ''}. Buttons still act as you, so approvals for
+                another person are refused.
+              </span>
+              <button type="button" onClick={() => setViewAs('')} className="font-semibold underline cursor-pointer">
+                Back to my view
+              </button>
+            </div>
+          )}
+
           {globalError && (
             <div className="p-4 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700 flex items-center justify-between">
               <span>{globalError}</span>
@@ -761,7 +839,7 @@ export default function App() {
           {section === 'users' && (
             <UsersAdminView
               users={users}
-              currentUser={currentUser}
+              currentUser={me}
               allowedDomains={session?.allowedDomains ?? []}
               onUpdated={(updated) => setUsers(updated)}
             />
@@ -810,7 +888,7 @@ export default function App() {
         open={notificationsOpen}
         notifications={notifications}
         scope={notifScope}
-        canViewAll={Boolean(currentUser.Is_Admin)}
+        canViewAll={Boolean(me.Is_Admin)}
         onScopeChange={setNotifScope}
         onClose={() => setNotificationsOpen(false)}
         onMarkRead={async (id) => {
