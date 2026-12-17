@@ -792,6 +792,7 @@ export default function App() {
             <div className="space-y-5">
               <AnalyticsDashboard
                 analytics={analytics}
+                styles={periodStyles}
                 loading={loading || (!analytics && analyticsLoading)}
                 refreshing={analyticsLoading && Boolean(analytics)}
                 monthCounts={yearMonthCounts}

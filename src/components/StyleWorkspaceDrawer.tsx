@@ -1,17 +1,14 @@
-import { useEffect, useState, type ChangeEvent, type ClipboardEvent, type FormEvent } from 'react';
+import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   AlertTriangle,
-  AtSign,
   CheckCircle2,
   Clock,
   ExternalLink,
   FileUp,
   History,
-  ImagePlus,
   Lock,
   MessageSquare,
   RotateCcw,
-  Send,
   ShieldCheck,
   X,
 } from 'lucide-react';
@@ -32,6 +29,7 @@ import { extractDriveFileId, uploadFileToGoogleDrive } from '../lib/googleDrive.
 import { DriveImage } from './DriveImage.tsx';
 import { IS_GAS, previewSrc } from '../lib/platform.ts';
 import { ColorwayPicker } from './ColorwayPicker.tsx';
+import { ChatSpace } from './ChatSpace.tsx';
 
 interface StyleWorkspaceDrawerProps {
   style: MasterStyleRecord | null;
@@ -89,13 +87,6 @@ export function StyleWorkspaceDrawer({
   const [submittingDecision, setSubmittingDecision] = useState(false);
   const [decisionError, setDecisionError] = useState<string | null>(null);
 
-  // Comment & @mention autocomplete + image attachment state
-  const [commentBody, setCommentBody] = useState('');
-  const [mentionQuery, setMentionQuery] = useState<string | null>(null);
-  const [pendingAttachments, setPendingAttachments] = useState<string[]>([]);
-  const [uploadingCommentImage, setUploadingCommentImage] = useState(false);
-  const [postingComment, setPostingComment] = useState(false);
-  const [commentError, setCommentError] = useState<string | null>(null);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -106,8 +97,6 @@ export function StyleWorkspaceDrawer({
     setTechpackError(null);
     setDecisionRemarks('');
     setDecisionError(null);
-    setCommentError(null);
-    setPendingAttachments([]);
     setImageError(false);
 
     let cancelled = false;
@@ -233,29 +222,6 @@ export function StyleWorkspaceDrawer({
     } finally {
       setSubmittingDecision(false);
     }
-  };
-
-  // Mention autocomplete candidates
-  const mentionOptions = [
-    ...DEPARTMENTS.map((d) => ({ handle: d, label: `${DEPARTMENT_LABELS[d]} Department` })),
-    ...users.map((u) => ({ handle: u.Email, label: `${u.Name} (${u.Role})` })),
-  ].filter((item) =>
-    mentionQuery === null
-      ? false
-      : item.handle.toLowerCase().includes(mentionQuery.toLowerCase()) ||
-        item.label.toLowerCase().includes(mentionQuery.toLowerCase())
-  );
-
-  const handleCommentInputChange = (val: string) => {
-    setCommentBody(val);
-    const match = val.match(/@([a-zA-Z0-9._@-]*)$/);
-    setMentionQuery(match ? match[1] : null);
-  };
-
-  const insertMention = (handle: string) => {
-    const replaced = commentBody.replace(/@([a-zA-Z0-9._@-]*)$/, `@${handle} `);
-    setCommentBody(replaced);
-    setMentionQuery(null);
   };
 
   const nextVerLabel = `V${(Number.parseInt(style.Techpack_Version.replace(/^V/i, ''), 10) || 0) + 1}`;
@@ -541,7 +507,7 @@ export function StyleWorkspaceDrawer({
               }`}
             >
               <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
-              Comments &amp; @Mentions ({comments.length})
+              Chat ({comments.length})
             </button>
             <button
               type="button"
@@ -688,252 +654,19 @@ export function StyleWorkspaceDrawer({
             </div>
           )}
 
-          {/* Tab 2: Collaborative Comments & @Mentions */}
+          {/* Tab 2: Chat space for the style */}
           {activeTab === 'comments' && (
-            <div className="bg-panel border border-slate-200 rounded-lg p-5 space-y-5">
-              <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
-                {comments.length === 0 ? (
-                  <p className="text-xs text-slate-500 py-4 text-center">
-                    No comments yet. Use @Department (e.g., @Merch, @Trims) or @User, or attach/paste images to collaborate.
-                  </p>
-                ) : (
-                  comments.map((c) => (
-                    <div key={c.Comment_ID} className="pb-3 border-b border-slate-100 last:border-b-0">
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold text-slate-900">{c.Author_Name}</span>
-                          <span className="text-slate-300" aria-hidden="true">·</span>
-                          <span className="text-slate-500">{c.Author_Role}</span>
-                        </div>
-                        <span className="font-mono text-[11px] text-slate-400">
-                          {formatShortDateTime(c.Created_At)}
-                        </span>
-                      </div>
-                      {c.Body && (
-                        <p className="text-sm text-slate-800 mt-1 whitespace-pre-wrap">{c.Body}</p>
-                      )}
-                      {c.Attachments && c.Attachments.length > 0 && (
-                        <div className="mt-2 flex flex-wrap gap-2.5">
-                          {c.Attachments.map((imgUrl, idx) => {
-                            const isDrive = Boolean(extractDriveFileId(imgUrl));
-                            return (
-                              <div key={`${c.Comment_ID}-${idx}`} className="flex flex-col gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => setLightboxImage(imgUrl)}
-                                  className="group relative w-28 h-20 rounded border border-slate-200 overflow-hidden bg-slate-50 hover:border-blue-500 transition-colors cursor-pointer"
-                                  title="Click to inspect full image"
-                                >
-                                  <DriveImage
-                                    src={imgUrl}
-                                    alt={`Comment attachment ${idx + 1}`}
-                                    driveConnected={driveConnected}
-                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                                  />
-                                </button>
-                                {isDrive && (
-                                  <a
-                                    href={imgUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 hover:text-blue-800"
-                                  >
-                                    Open in Drive
-                                    <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                                  </a>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                      {c.Mentions.length > 0 && (
-                        <div className="mt-1.5 flex flex-wrap gap-2 text-[11px] font-mono text-blue-700">
-                          {c.Mentions.map((m, i) => (
-                            <span key={i}>@{m}</span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  ))
-                )}
-              </div>
-
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  if (!commentBody.trim() && pendingAttachments.length === 0) return;
-                  setCommentError(null);
-                  setPostingComment(true);
-                  try {
-                    const updatedComments = await plmApi.postComment(
-                      style.Style_ID,
-                      commentBody.trim(),
-                      pendingAttachments
-                    );
-                    setComments(updatedComments);
-                    setCommentBody('');
-                    setPendingAttachments([]);
-                    setMentionQuery(null);
-                  } catch (err) {
-                    setCommentError(err instanceof Error ? err.message : 'Failed to post comment.');
-                  } finally {
-                    setPostingComment(false);
-                  }
-                }}
-                className="relative pt-3 border-t border-slate-200 space-y-2.5"
-              >
-                {commentError && (
-                  <div className="p-2 text-xs text-red-700 bg-red-50 border border-red-200 rounded">
-                    {commentError}
-                  </div>
-                )}
-
-                {mentionQuery !== null && mentionOptions.length > 0 && (
-                  <div className="absolute bottom-28 left-0 w-80 bg-panel border border-slate-200 rounded-lg shadow-lg z-20 max-h-48 overflow-y-auto divide-y divide-slate-100">
-                    {mentionOptions.slice(0, 8).map((opt) => (
-                      <button
-                        key={opt.handle}
-                        type="button"
-                        onClick={() => insertMention(opt.handle)}
-                        className="w-full text-left px-3 py-2 text-xs hover:bg-slate-50 flex items-center justify-between gap-2 cursor-pointer"
-                      >
-                        <span className="font-mono font-medium text-blue-700">@{opt.handle}</span>
-                        <span className="text-slate-500 truncate">{opt.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {pendingAttachments.length > 0 && (
-                  <div className="flex flex-wrap gap-2 p-2.5 bg-slate-50 border border-slate-200 rounded-md">
-                    {pendingAttachments.map((url, idx) => (
-                      <div key={url} className="relative w-20 h-16 rounded border border-slate-200 overflow-hidden bg-panel">
-                        <DriveImage
-                          src={url}
-                          alt={`Pending attachment ${idx + 1}`}
-                          driveConnected={driveConnected}
-                          className="w-full h-full object-cover"
-                        />
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setPendingAttachments((prev) => prev.filter((_, i) => i !== idx))
-                          }
-                          className="absolute top-0.5 right-0.5 p-0.5 bg-black/70 text-white rounded-full hover:bg-red-600 cursor-pointer"
-                          aria-label="Remove attached image"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                  <span className="inline-flex items-center gap-1">
-                    <AtSign className="w-3.5 h-3.5" aria-hidden="true" />
-                    Type <span className="font-mono text-slate-700">@Department</span>, attach, or{' '}
-                    <span className="font-mono text-slate-700">Ctrl+V</span> paste screenshot
-                    {driveConnected ? (
-                      <span className="text-emerald-700 font-medium"> · Saving to Google Drive</span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={onDriveSignIn}
-                        className="text-blue-600 hover:text-blue-800 underline ml-1 cursor-pointer"
-                      >
-                        Connect Drive
-                      </button>
-                    )}
-                  </span>
-
-                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded cursor-pointer">
-                    <ImagePlus className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>{uploadingCommentImage ? 'Uploading...' : 'Attach Image'}</span>
-                    <input
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp,image/gif"
-                      multiple
-                      disabled={uploadingCommentImage}
-                      onChange={async (e: ChangeEvent<HTMLInputElement>) => {
-                        const files = Array.from(e.target.files || []);
-                        e.target.value = '';
-                        if (files.length === 0) return;
-                        setCommentError(null);
-                        setUploadingCommentImage(true);
-                        try {
-                          for (const file of files.slice(0, 6 - pendingAttachments.length)) {
-                            const targetName = driveConnected
-                              ? `${style.Style_ID}_comment_${Date.now()}_${file.name}`
-                              : file.name;
-                            const url = await uploadHelper(file, targetName, false);
-                            setPendingAttachments((prev) =>
-                              prev.length < 6 ? [...prev, url] : prev
-                            );
-                          }
-                        } catch (err) {
-                          setCommentError(
-                            err instanceof Error ? err.message : 'Failed to attach image.'
-                          );
-                        } finally {
-                          setUploadingCommentImage(false);
-                        }
-                      }}
-                      className="sr-only"
-                    />
-                  </label>
-                </div>
-
-                <div className="flex gap-2 items-end">
-                  <textarea
-                    rows={2}
-                    value={commentBody}
-                    onChange={(e) => handleCommentInputChange(e.target.value)}
-                    onPaste={async (e: ClipboardEvent<HTMLTextAreaElement>) => {
-                      const items = Array.from(e.clipboardData?.items || []);
-                      const imageItems = items.filter((it) => it.type.startsWith('image/'));
-                      if (imageItems.length === 0) return;
-                      e.preventDefault();
-                      setCommentError(null);
-                      setUploadingCommentImage(true);
-                      try {
-                        for (const item of imageItems) {
-                          const blob = item.getAsFile();
-                          if (!blob) continue;
-                          const ext = blob.type.split('/')[1]?.replace('jpeg', 'jpg') || 'png';
-                          const targetName = `${style.Style_ID}_paste_${Date.now()}.${ext}`;
-                          const url = await uploadHelper(blob, targetName, false);
-                          setPendingAttachments((prev) =>
-                            prev.length < 6 ? [...prev, url] : prev
-                          );
-                        }
-                      } catch (err) {
-                        setCommentError(
-                          err instanceof Error ? err.message : 'Failed to paste image.'
-                        );
-                      } finally {
-                        setUploadingCommentImage(false);
-                      }
-                    }}
-                    placeholder="Add production note, @Pattern @maya.chen, or Ctrl+V paste image..."
-                    className="flex-1 px-3 py-2 text-xs bg-panel border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 resize-none"
-                  />
-                  <button
-                    type="submit"
-                    disabled={
-                      postingComment ||
-                      uploadingCommentImage ||
-                      (!commentBody.trim() && pendingAttachments.length === 0)
-                    }
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-on-brand bg-brand hover:bg-brand-strong shadow-brand disabled:opacity-50 rounded-md cursor-pointer shrink-0 h-9"
-                  >
-                    <Send className="w-3.5 h-3.5" aria-hidden="true" />
-                    Send
-                  </button>
-                </div>
-              </form>
-            </div>
+            <ChatSpace
+              styleId={style.Style_ID}
+              comments={comments}
+              onCommentsChange={setComments}
+              currentUser={currentUser}
+              users={users}
+              driveConnected={driveConnected}
+              onDriveSignIn={onDriveSignIn}
+              uploadImage={(file, name) => uploadHelper(file, name, false)}
+              onOpenImage={setLightboxImage}
+            />
           )}
 
           {/* Tab 3: Immutable Style Audit History */}

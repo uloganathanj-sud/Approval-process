@@ -1,10 +1,13 @@
 import { AlertTriangle, ArrowUpRight, CheckCircle2, Clock, RotateCcw } from 'lucide-react';
-import type { DashboardAnalytics, DepartmentName, OverallStatus } from '../types/plm.ts';
+import { useState } from 'react';
+import type { DashboardAnalytics, DepartmentName, MasterStyleRecord, OverallStatus } from '../types/plm.ts';
 import { MONTH_SHORT } from '../lib/period.ts';
 import { LoaderOverlay, LogoLoader } from './LogoLoader.tsx';
 
 interface AnalyticsDashboardProps {
   analytics: DashboardAnalytics | null;
+  /** Styles in the chosen period (for waiting time and designer load). */
+  styles: MasterStyleRecord[];
   /** First load: nothing to show yet. */
   loading: boolean;
   /** A new period is being fetched: keep the old numbers under the loader. */
@@ -25,6 +28,7 @@ const pct = (part: number, whole: number) => (whole ? Math.round((part / whole) 
 
 export function AnalyticsDashboard({
   analytics,
+  styles,
   loading,
   refreshing,
   monthCounts,
@@ -257,7 +261,7 @@ export function AnalyticsDashboard({
         </div>
 
         <div className="flex flex-col gap-4">
-        <WaitingColumns rows={analytics.departmentMatrix} onPick={onDrillDownDepartment} />
+        <WaitAndLoad styles={styles} />
 
         {/* Status mix + month sparks */}
         <div className="bg-panel border border-slate-200 rounded-xl p-4 flex flex-col flex-1">
@@ -353,74 +357,117 @@ export function AnalyticsDashboard({
   );
 }
 
-/** Simple column chart: how many styles wait at each step (red part = past SLA). */
-function WaitingColumns({
-  rows,
-  onPick,
-}: {
-  rows: DashboardAnalytics['departmentMatrix'];
-  onPick: (dept: DepartmentName) => void;
-}) {
-  const max = Math.max(1, ...rows.map((r) => r.bottleneckCount));
-  const top = rows.reduce((best, r) => (r.bottleneckCount > (best?.bottleneckCount ?? 0) ? r : best), null as null | (typeof rows)[number]);
-  const short = (label: string) => label.replace(/^BOM - /, '').replace(/^Approval - /, '').replace(/ Dep$/, '');
+const AGE_BUCKETS: Array<{ label: string; min: number; max: number; color: string }> = [
+  { label: '0–2 days', min: 0, max: 2, color: 'var(--t-g600)' },
+  { label: '3–7 days', min: 3, max: 7, color: 'var(--t-brand)' },
+  { label: '8–15 days', min: 8, max: 15, color: 'var(--t-violet)' },
+  { label: '16–30 days', min: 16, max: 30, color: '#f59e0b' },
+  { label: 'Over 30 days', min: 31, max: Infinity, color: 'var(--t-r600)' },
+];
+
+/** Two simple views the pipeline does not show: how long open styles have waited, and which designers have work to do. */
+function WaitAndLoad({ styles }: { styles: MasterStyleRecord[] }) {
+  const [tab, setTab] = useState<'age' | 'designers'>('age');
+  const open = styles.filter((s) => s.Overall_Status === 'Pending Approval' || s.Overall_Status === 'Correction Needed');
+  const ages = AGE_BUCKETS.map((b) => ({
+    ...b,
+    count: open.filter((s) => {
+      const d = s.Days_Since_Update ?? 0;
+      return d >= b.min && d <= b.max;
+    }).length,
+  }));
+  const maxAge = Math.max(1, ...ages.map((a) => a.count));
+
+  const byDesigner = new Map<string, { fix: number; review: number }>();
+  for (const s of styles) {
+    if (s.Overall_Status !== 'Correction Needed' && s.Overall_Status !== 'Not Started' && s.Overall_Status !== 'Pending Approval') continue;
+    const name = s.Designer_Name || s.Assigned_Designer.split('@')[0] || 'Not assigned';
+    const row = byDesigner.get(name) ?? { fix: 0, review: 0 };
+    if (s.Overall_Status === 'Pending Approval') row.review += 1;
+    else row.fix += 1;
+    byDesigner.set(name, row);
+  }
+  const designers = Array.from(byDesigner.entries())
+    .sort((a, b) => b[1].fix - a[1].fix || b[1].review - a[1].review)
+    .slice(0, 7);
+  const maxD = Math.max(1, ...designers.map(([, r]) => r.fix + r.review));
+
+  const tabBtn = (id: 'age' | 'designers', label: string) => (
+    <button
+      type="button"
+      aria-pressed={tab === id}
+      onClick={() => setTab(id)}
+      className={`px-2.5 py-1 text-[11px] font-semibold rounded-md cursor-pointer ${
+        tab === id ? 'bg-brand text-on-brand' : 'text-slate-600 hover:text-slate-900'
+      }`}
+    >
+      {label}
+    </button>
+  );
+
   return (
     <div className="bg-panel border border-slate-200 rounded-xl p-4">
-      <div className="flex items-baseline justify-between">
-        <h2 className="text-base font-bold text-slate-900">Where styles are waiting</h2>
-        <span className="text-[11px] uppercase tracking-wider text-slate-500">click a column</span>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-base font-bold text-slate-900">{tab === 'age' ? 'How long styles wait' : 'Designer to-do'}</h2>
+        <div className="inline-flex gap-1 p-0.5 rounded-lg bg-slate-100" role="group" aria-label="Chart">
+          {tabBtn('age', 'Waiting time')}
+          {tabBtn('designers', 'Designers')}
+        </div>
       </div>
-      <p className="text-xs text-slate-500 mt-0.5 mb-3">
-        {top ? (
-          <>
-            Biggest queue: <strong className="text-slate-900">{top.label}</strong> with {fmt(top.bottleneckCount)} style
-            {top.bottleneckCount === 1 ? '' : 's'}
-            {top.slaBreachCount ? `, ${fmt(top.slaBreachCount)} past SLA` : ''}.
-          </>
-        ) : (
-          'Nothing is waiting at any step.'
-        )}
-      </p>
-      <div className="flex items-end gap-2 h-44" role="group" aria-label="Styles waiting per step">
-        {rows.map((r) => {
-          const h = r.bottleneckCount ? Math.max(6, (r.bottleneckCount / max) * 100) : 2;
-          const late = r.bottleneckCount ? (r.slaBreachCount / r.bottleneckCount) * 100 : 0;
-          const isTop = top?.department === r.department;
-          return (
-            <button
-              key={r.department}
-              type="button"
-              onClick={() => onPick(r.department)}
-              title={`${r.label}: ${r.bottleneckCount} waiting, ${r.slaBreachCount} past SLA`}
-              aria-label={`${r.label}: ${r.bottleneckCount} waiting, ${r.slaBreachCount} past SLA`}
-              className="group flex-1 h-full flex flex-col justify-end items-center gap-1 cursor-pointer"
-            >
-              <span className={`font-mono text-xs font-semibold tabular-nums ${isTop ? 'text-blue-700' : 'text-slate-700'}`}>
-                {fmt(r.bottleneckCount)}
-              </span>
-              <span
-                className={`relative w-full max-w-[34px] rounded-t-md overflow-hidden transition-opacity group-hover:opacity-80 ${
-                  r.bottleneckCount ? 'bg-grad' : 'bg-slate-200'
-                } ${isTop ? 'shadow-brand' : ''}`}
-                style={{ height: `${h}%` }}
+
+      {tab === 'age' ? (
+        <>
+          <p className="text-xs text-slate-500 mt-1 mb-3">
+            {fmt(open.length)} open style{open.length === 1 ? '' : 's'} (in approval or correction), by days since the last action.
+          </p>
+          <div className="space-y-2.5">
+            {ages.map((a) => (
+              <div
+                key={a.label}
+                className="w-full grid grid-cols-[88px_1fr_44px] items-center gap-3 group"
+                title={`${a.count} styles waiting ${a.label}`}
               >
-                {late > 0 && <span className="absolute inset-x-0 bottom-0 bg-red-600" style={{ height: `${late}%` }} />}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-      <div className="flex gap-2 mt-1.5 border-t border-slate-200 pt-1.5">
-        {rows.map((r) => (
-          <span key={r.department} className="flex-1 text-center text-[10px] leading-tight text-slate-500 truncate" title={r.label}>
-            {short(r.label)}
-          </span>
-        ))}
-      </div>
-      <div className="flex justify-center gap-5 text-xs text-slate-600 mt-3">
-        <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-grad" aria-hidden="true" />Waiting</span>
-        <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-red-600" aria-hidden="true" />Past SLA</span>
-      </div>
+                <span className="text-xs text-slate-600">{a.label}</span>
+                <span className="h-3 rounded-full bg-slate-100 overflow-hidden">
+                  <span
+                    className="block h-full rounded-full "
+                    style={{ width: `${a.count ? Math.max(3, (a.count / maxAge) * 100) : 0}%`, background: a.color }}
+                  />
+                </span>
+                <span className="font-mono text-sm font-semibold tabular-nums text-slate-900 text-right">{fmt(a.count)}</span>
+              </div>
+            ))}
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="text-xs text-slate-500 mt-1 mb-3">Styles each designer still has: to fix or start, and waiting for approval.</p>
+          {designers.length === 0 ? (
+            <p className="text-xs text-slate-500 py-6 text-center">No open styles in this period.</p>
+          ) : (
+            <div className="space-y-2.5">
+              {designers.map(([name, r]) => (
+                <div key={name} className="grid grid-cols-[96px_1fr_56px] items-center gap-3" title={`${name}: ${r.fix} to fix or start, ${r.review} in approval`}>
+                  <span className="text-xs text-slate-700 truncate">{name}</span>
+                  <span className="h-3 rounded-full bg-slate-100 overflow-hidden flex">
+                    <span className="h-full bg-red-600" style={{ width: `${(r.fix / maxD) * 100}%` }} />
+                    <span className="h-full bg-grad" style={{ width: `${(r.review / maxD) * 100}%` }} />
+                  </span>
+                  <span className="font-mono text-xs tabular-nums text-right">
+                    <span className="text-red-700 font-semibold">{r.fix}</span>
+                    <span className="text-slate-400"> / </span>
+                    <span className="text-slate-700">{r.review}</span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="flex justify-center gap-5 text-xs text-slate-600 mt-3">
+            <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-red-600" aria-hidden="true" />To fix / start</span>
+            <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-grad" aria-hidden="true" />In approval</span>
+          </div>
+        </>
+      )}
     </div>
   );
 }
