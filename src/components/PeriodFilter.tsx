@@ -19,7 +19,7 @@ interface PeriodFilterProps {
 }
 
 const segBase = 'px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap';
-const segOn = 'bg-brand text-white shadow-brand';
+const segOn = 'bg-brand text-on-brand shadow-brand';
 const segOff = 'text-slate-600 hover:text-slate-900 hover:bg-slate-100';
 
 export function PeriodFilter({ period, years, plans, shownCount, onChange }: PeriodFilterProps) {

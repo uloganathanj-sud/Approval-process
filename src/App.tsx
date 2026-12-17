@@ -486,7 +486,7 @@ export default function App() {
             {typeof item.count === 'number' && (
               <span
                 className={`font-mono text-[11px] tabular-nums px-1.5 rounded ${
-                  isActive ? 'bg-brand text-white' : 'bg-white/5'
+                  isActive ? 'bg-brand text-on-brand' : 'sidebar-chip'
                 }`}
               >
                 {item.count.toLocaleString()}
@@ -508,15 +508,15 @@ export default function App() {
           Alerts &amp; Inbox
         </span>
         {unreadCount > 0 && (
-          <span className="font-mono text-[11px] tabular-nums px-1.5 rounded bg-brand text-white">{unreadCount}</span>
+          <span className="font-mono text-[11px] tabular-nums px-1.5 rounded bg-brand text-on-brand">{unreadCount}</span>
         )}
       </button>
     </nav>
   );
 
   const sidebarUser = (
-    <div className="m-3 p-3 rounded-xl border border-white/10 bg-white/[0.03] space-y-1.5">
-      <div className="flex items-center gap-2 text-xs font-semibold text-white">
+    <div className="m-3 p-3 rounded-xl border sidebar-line sidebar-card space-y-1.5">
+      <div className="flex items-center gap-2 text-xs font-semibold sidebar-strong">
         <UserCheck className="w-3.5 h-3.5 text-[var(--t-brand)] shrink-0" aria-hidden="true" />
         <span className="truncate">{currentUser.Name}</span>
       </div>
@@ -530,7 +530,7 @@ export default function App() {
         <button
           type="button"
           onClick={handleSignOut}
-          className="inline-flex items-center gap-1.5 text-xs font-medium hover:text-white cursor-pointer pt-1"
+          className="inline-flex items-center gap-1.5 text-xs font-medium sidebar-hover cursor-pointer pt-1"
         >
           <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
           Sign out
@@ -543,7 +543,7 @@ export default function App() {
     <div className="flex items-center gap-3">
       <BrandMark size={36} />
       <div className="leading-tight">
-        <div className="text-[15px] font-bold text-white font-display whitespace-nowrap">{BRAND_NAME}</div>
+        <div className="text-[15px] font-bold sidebar-strong font-display whitespace-nowrap">{BRAND_NAME}</div>
         <div className="text-[10px] uppercase tracking-[0.18em]">Techpack control</div>
       </div>
     </div>
@@ -581,7 +581,7 @@ export default function App() {
       {/* Desktop sidebar */}
       <aside className="sidebar hidden lg:flex lg:flex-col w-64 shrink-0 justify-between sticky top-0 h-screen z-10">
         <div className="overflow-y-auto">
-          <div className="h-16 px-5 flex items-center border-b border-white/10">{sidebarBrand}</div>
+          <div className="h-16 px-5 flex items-center border-b sidebar-line">{sidebarBrand}</div>
           {renderNav()}
         </div>
         {sidebarUser}
@@ -592,12 +592,12 @@ export default function App() {
         <div className="fixed inset-0 z-50 lg:hidden flex bg-slate-950/60">
           <div className="sidebar w-72 h-full flex flex-col justify-between">
             <div className="overflow-y-auto">
-              <div className="h-16 px-5 flex items-center justify-between border-b border-white/10">
+              <div className="h-16 px-5 flex items-center justify-between border-b sidebar-line">
                 {sidebarBrand}
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="p-1.5 hover:text-white"
+                  className="p-1.5 sidebar-hover"
                   aria-label="Close navigation menu"
                 >
                   <X className="w-5 h-5" />
@@ -656,7 +656,7 @@ export default function App() {
             >
               <Bell className="w-4 h-4" aria-hidden="true" />
               {unreadCount > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-brand text-white text-[10px] font-bold grid place-items-center">
+                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-brand text-on-brand text-[10px] font-bold grid place-items-center">
                   {unreadCount}
                 </span>
               )}
@@ -666,7 +666,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setIntakeModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-brand hover:bg-brand-strong shadow-brand rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-on-brand bg-brand hover:bg-brand-strong shadow-brand rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                 Add Style

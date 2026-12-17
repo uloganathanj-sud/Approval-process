@@ -56,7 +56,7 @@ There is no server to run, no Firebase and no billing. It takes about 15 minutes
    - **Department Head:** approves for one department. Pick the department.
    - **Team Member:** view only; can comment and be @mentioned.
 3. Also add yourself with a role, for example Planner, if you will create styles.
-4. Open **Dept Routing** and set, for each of the 9 approval steps (Design Dep, Quality, Pattern, Merch, BOM-Fabric, BOM-Trims, BOM-Packing, Approval - Anirudh, Final Approval - Sumit Sir):
+4. Open **Dept Routing** and set, for each of the 8 approval steps (Design Dep, Quality, Pattern, Merch, BOM-Fabric, BOM-Trims, BOM-Packing, Approval - Anirudh):
    - the head's email,
    - the team members who should get alerts,
    - the SLA days.
@@ -71,7 +71,7 @@ There is no server to run, no Firebase and no billing. It takes about 15 minutes
 
 What the import does:
 - It takes every year in the sheet (set the `IMPORT_YEAR` property to a year like `2026` to take only that year).
-- One style per Style No. The latest row decides the status: Yes = Approved, No = Correction Needed, blank = still waiting. FINAL APPROVAL = Yes means Ready for Production.
+- One style per Style No. The latest row decides the status: Yes = Approved, No = Correction Needed, blank = still waiting. When all 8 steps (Design Dep to Approval - Anirudh) are Yes, or FINAL APPROVAL is Yes, the style is Ready for Production. The Final Approval (Sumit Sir) step is no longer used.
 - The BAR letter becomes the version (A = V1, B = V2, …). Every Excel row is kept in the style's history.
 - Running it again only adds Style Nos that are not in the portal yet. After the import you can delete the two copied tabs.
 

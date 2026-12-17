@@ -74,7 +74,7 @@ export function UsersAdminView({ users, currentUser, allowedDomains, onUpdated }
         <button
           type="button"
           onClick={() => open(null)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-brand hover:bg-brand-strong shadow-brand rounded-lg cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-on-brand bg-brand hover:bg-brand-strong shadow-brand rounded-lg cursor-pointer"
         >
           <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
           Add user
@@ -141,7 +141,7 @@ export function UsersAdminView({ users, currentUser, allowedDomains, onUpdated }
           {error && <div role="alert" className="p-2.5 bg-red-50 border border-red-200 rounded-md text-xs text-red-700">{error}</div>}
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setEditing(null)} className="px-3 py-1.5 text-xs border border-slate-200 rounded-md cursor-pointer">Cancel</button>
-            <button type="submit" disabled={saving} className="px-3.5 py-1.5 text-xs font-medium text-white bg-brand hover:bg-brand-strong shadow-brand rounded-md cursor-pointer disabled:opacity-60">
+            <button type="submit" disabled={saving} className="px-3.5 py-1.5 text-xs font-medium text-on-brand bg-brand hover:bg-brand-strong shadow-brand rounded-md cursor-pointer disabled:opacity-60">
               {saving ? 'Saving…' : 'Save user'}
             </button>
           </div>

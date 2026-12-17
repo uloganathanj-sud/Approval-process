@@ -280,7 +280,7 @@ export function StyleIntakeModal({ open, users, currentUser, colors, onClose, on
             <button
               type="submit"
               disabled={submitting}
-              className="px-4 py-2 text-xs font-medium text-white bg-brand hover:bg-brand-strong shadow-brand disabled:opacity-50 rounded-md cursor-pointer"
+              className="px-4 py-2 text-xs font-medium text-on-brand bg-brand hover:bg-brand-strong shadow-brand disabled:opacity-50 rounded-md cursor-pointer"
             >
               {submitting ? 'Creating Intake...' : 'Create Style Intake'}
             </button>

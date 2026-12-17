@@ -1,6 +1,6 @@
 /**
  * Approval steps, in order. Each step must approve before the next one can.
- * The keys are short so they work as @mentions (@Merch, @Trims, @Final...).
+ * The keys are short so they work as @mentions (@Merch, @Trims, @Anirudh...).
  */
 export const DEPARTMENTS = [
   'Design',
@@ -11,7 +11,6 @@ export const DEPARTMENTS = [
   'Trims',
   'Packing',
   'Anirudh',
-  'Final',
 ] as const;
 
 export type DepartmentName = (typeof DEPARTMENTS)[number];
@@ -25,11 +24,10 @@ export const DEPARTMENT_LABELS: Record<DepartmentName, string> = {
   Trims: 'BOM - Trims',
   Packing: 'BOM - Packing',
   Anirudh: 'Approval - Anirudh',
-  Final: 'Final Approval - Sumit Sir',
 };
 
-/** The step whose head may also change routing and SLA settings. */
-export const FINAL_DEPARTMENT: DepartmentName = 'Final';
+/** The last step; its head may also change routing and SLA settings. */
+export const FINAL_DEPARTMENT: DepartmentName = 'Anirudh';
 
 export type DeptApprovalStatus = 'Pending' | 'Approved' | 'Correction Needed';
 
@@ -109,8 +107,6 @@ export interface MasterStyleRecord {
   Packing_Remarks: string;
   Anirudh_Status: DeptApprovalStatus;
   Anirudh_Remarks: string;
-  Final_Status: DeptApprovalStatus;
-  Final_Remarks: string;
   Last_Updated: string;
   Created_By?: string;
   // Computed server-side SLA flags

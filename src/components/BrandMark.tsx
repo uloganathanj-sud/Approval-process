@@ -17,12 +17,12 @@ export function BrandMark({ size = 36 }: { size?: number }) {
   return (
     <span
       aria-hidden="true"
-      className="grid place-items-center rounded-xl font-display font-bold text-white shadow-brand"
+      className="grid place-items-center rounded-xl font-display font-bold text-on-brand shadow-brand"
       style={{
         width: size,
         height: size,
         fontSize: Math.round(size * 0.38),
-        background: 'linear-gradient(135deg, var(--t-brand), #ffb15c)',
+        background: 'linear-gradient(135deg, var(--t-brand), var(--t-violet))',
       }}
     >
       {BRAND_MARK}

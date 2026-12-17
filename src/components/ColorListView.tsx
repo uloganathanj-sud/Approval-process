@@ -70,7 +70,7 @@ export function ColorListView({ colors, currentUser, onUpdated }: ColorListViewP
               type="button"
               onClick={save}
               disabled={saving || parsed.errors.length > 0}
-              className="px-4 py-2 text-xs font-medium text-white bg-brand hover:bg-brand-strong shadow-brand disabled:opacity-50 rounded-md cursor-pointer"
+              className="px-4 py-2 text-xs font-medium text-on-brand bg-brand hover:bg-brand-strong shadow-brand disabled:opacity-50 rounded-md cursor-pointer"
             >
               {saving ? 'Saving…' : `Save ${parsed.colors.length} colors`}
             </button>

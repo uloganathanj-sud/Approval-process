@@ -21,12 +21,12 @@
 // ============================================================================
 
 /** The approval steps, in order (same as the PRE-PRODUCTION TECHPACK APPROVAL sheet). Each one waits for the previous. */
-var DEPARTMENTS = ['Design', 'Quality', 'Pattern', 'Merch', 'Fabric', 'Trims', 'Packing', 'Anirudh', 'Final'];
+var DEPARTMENTS = ['Design', 'Quality', 'Pattern', 'Merch', 'Fabric', 'Trims', 'Packing', 'Anirudh'];
 var DEPARTMENT_LABELS = {
   Design: 'Design Dep', Quality: 'Quality', Pattern: 'Pattern', Merch: 'Merch', Fabric: 'BOM - Fabric', Trims: 'BOM - Trims',
-  Packing: 'BOM - Packing', Anirudh: 'Approval - Anirudh', Final: 'Final Approval - Sumit Sir',
+  Packing: 'BOM - Packing', Anirudh: 'Approval - Anirudh',
 };
-var FINAL_DEPARTMENT = 'Final';
+var FINAL_DEPARTMENT = 'Anirudh';
 var ROLES = ['Planner', 'Designer', 'Department Head', 'Team Member'];
 var UPLOAD_FOLDER_NAME = 'Approval Process Uploads';
 var MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
@@ -249,6 +249,11 @@ function normalizeOldStyle_(s) {
   DEPARTMENTS.forEach(function (d) {
     if (!s[statusCol_(d)]) s[statusCol_(d)] = ready ? 'Approved' : 'Pending';
   });
+  // A step that was removed (the old Final step): once every remaining step approved, the style is done.
+  if (!ready && s.Overall_Status !== 'Not Started' && DEPARTMENTS.every(function (d) { return s[statusCol_(d)] === 'Approved'; })) {
+    ready = true;
+    s.Overall_Status = 'Ready for Production';
+  }
   if (!s.Bar) s.Bar = 'A';
   if (!s.Sample_No) s.Sample_No = s.Lot_No || '';
   var b = String(s.Current_Bottleneck || '');
@@ -978,7 +983,7 @@ function postComment_(db, outbox, user, styleId, b) {
   var roles = getAllDepartmentRoles_(db);
   var users = listUsers_(db, false);
   var message = user.Name + ' on ' + styleId + ': ' + (text ? '"' + text + '"' : 'shared ' + attachments.length + ' image attachment(s).');
-  var aliases = { qa: 'Quality', bom: 'Fabric', sumit: 'Final', designdep: 'Design' };
+  var aliases = { qa: 'Quality', bom: 'Fabric', designdep: 'Design' };
 
   db.put('Comments', {
     Comment_ID: newId_(), Style_ID: styleId, Author_Email: user.Email, Author_Name: user.Name,
@@ -1244,8 +1249,9 @@ function readApprovalTab_(tab, tz, year, skipped) {
     Trims: find(function (h) { return /^BOM ?- ?(SEWING )?TRIMS/.test(h); }),
     Packing: find(function (h) { return /^BOM ?- ?PACKING/.test(h); }),
     Anirudh: find(function (h) { return /ANIRUDH/.test(h); }),
-    Final: find(function (h) { return /^FINAL APPROVAL/.test(h); }),
   };
+  // FINAL APPROVAL is no longer a step, but a "Yes" there still means the style was finished.
+  var finalCol = find(function (h) { return /^FINAL APPROVAL/.test(h); });
   var out = [];
   var prevDate = null;
   for (var r = headerRow + 1; r < values.length; r++) {
@@ -1261,6 +1267,7 @@ function readApprovalTab_(tab, tz, year, skipped) {
     DEPARTMENTS.forEach(function (d) {
       marks[d] = deptCol[d] === -1 ? null : String(row[deptCol[d]] === undefined ? '' : row[deptCol[d]]).trim().toUpperCase();
     });
+    marks.Final = finalCol === -1 ? '' : String(row[finalCol] === undefined ? '' : row[finalCol]).trim().toUpperCase();
     out.push({
       tab: tab.label, order: tab.order, rowNo: r + 1, date: date,
       sno: col.sno === -1 ? r : Number(row[col.sno]) || r,
@@ -1360,7 +1367,7 @@ function importApprovalRows_(rows) {
         if (status === 'Correction Needed' && !firstNo) firstNo = d;
         if (status === 'Pending' && !firstPending) firstPending = d;
       });
-      if (finalYes) { style.Overall_Status = 'Ready for Production'; style.Current_Bottleneck = 'Completed'; }
+      if (finalYes || (!firstNo && !firstPending)) { style.Overall_Status = 'Ready for Production'; style.Current_Bottleneck = 'Completed'; }
       else if (firstNo) { style.Overall_Status = 'Correction Needed'; style.Current_Bottleneck = 'Designer (Fix ' + firstNo + ')'; }
       else { style.Overall_Status = 'Pending Approval'; style.Current_Bottleneck = firstPending || FINAL_DEPARTMENT; }
       var who = designers.filter(function (u) { return sameDesigner_(style.Designer_Name, u.Name); })[0];

@@ -507,7 +507,7 @@ export function StyleWorkspaceDrawer({
                     <button
                       type="submit"
                       disabled={submittingTechpack || !canSubmitTechpack}
-                      className="px-4 py-2 text-xs font-medium text-white bg-brand hover:bg-brand-strong shadow-brand disabled:opacity-50 rounded-md cursor-pointer"
+                      className="px-4 py-2 text-xs font-medium text-on-brand bg-brand hover:bg-brand-strong shadow-brand disabled:opacity-50 rounded-md cursor-pointer"
                     >
                       {submittingTechpack
                         ? 'Submitting...'
@@ -926,7 +926,7 @@ export function StyleWorkspaceDrawer({
                       uploadingCommentImage ||
                       (!commentBody.trim() && pendingAttachments.length === 0)
                     }
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-brand hover:bg-brand-strong shadow-brand disabled:opacity-50 rounded-md cursor-pointer shrink-0 h-9"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-on-brand bg-brand hover:bg-brand-strong shadow-brand disabled:opacity-50 rounded-md cursor-pointer shrink-0 h-9"
                   >
                     <Send className="w-3.5 h-3.5" aria-hidden="true" />
                     Send

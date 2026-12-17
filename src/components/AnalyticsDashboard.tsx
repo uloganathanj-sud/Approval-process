@@ -60,7 +60,7 @@ export function AnalyticsDashboard({
     {
       label: 'Ready for production',
       value: analytics.readyForProduction,
-      sub: 'all 9 steps cleared',
+      sub: `all ${analytics.departmentMatrix.length} steps cleared`,
       status: 'Ready for Production',
       color: 'text-emerald-700',
       bar: 'bg-emerald-600',
@@ -113,18 +113,24 @@ export function AnalyticsDashboard({
         >
           <div className="relative shrink-0" style={{ width: 104, height: 104 }}>
             <svg width="104" height="104" viewBox="0 0 112 112" aria-hidden="true">
+              <defs>
+                <linearGradient id="ap-ring" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="var(--t-violet)" />
+                  <stop offset="100%" stopColor="var(--t-brand)" />
+                </linearGradient>
+              </defs>
               <circle cx="56" cy="56" r={ringR} fill="none" stroke="var(--t-s200)" strokeWidth="10" />
               <circle
                 cx="56"
                 cy="56"
                 r={ringR}
                 fill="none"
-                stroke="var(--t-brand)"
+                stroke="url(#ap-ring)"
                 strokeWidth="10"
                 strokeLinecap="round"
                 strokeDasharray={`${(readyPct / 100) * ringC} ${ringC}`}
                 transform="rotate(-90 56 56)"
-                style={{ transition: 'stroke-dasharray .6s ease', filter: 'drop-shadow(0 0 6px rgba(255,122,26,.45))' }}
+                style={{ transition: 'stroke-dasharray .6s ease', filter: 'drop-shadow(0 0 6px color-mix(in srgb, var(--t-brand) 45%, transparent))' }}
               />
             </svg>
             <div className="absolute inset-0 grid place-items-center text-center">
@@ -173,7 +179,7 @@ export function AnalyticsDashboard({
         {/* 9-step pipeline */}
         <div className="bg-panel border border-slate-200 rounded-xl p-4">
           <div className="flex items-baseline justify-between mb-3">
-            <h2 className="text-base font-bold text-slate-900">9-Step Pipeline</h2>
+            <h2 className="text-base font-bold text-slate-900">{analytics.departmentMatrix.length}-Step Pipeline</h2>
             <span className="text-[11px] text-slate-500">who is holding what · click a step</span>
           </div>
           <div className="space-y-1">
@@ -203,7 +209,7 @@ export function AnalyticsDashboard({
                     </span>
                     <span className="h-2 rounded-full bg-slate-100 overflow-hidden">
                       <span
-                        className={`block h-full rounded-full ${hot ? 'bg-blue-600 shadow-brand' : 'bg-slate-400'}`}
+                        className={`block h-full rounded-full ${hot ? 'bg-grad-hot' : 'bg-grad'}`}
                         style={{
                           width: `${row.bottleneckCount ? Math.max(3, Math.sqrt(row.bottleneckCount / maxHold) * 100) : 0}%`,
                         }}
@@ -250,8 +256,11 @@ export function AnalyticsDashboard({
           </div>
         </div>
 
+        <div className="flex flex-col gap-4">
+        <BottleneckRadar rows={analytics.departmentMatrix} />
+
         {/* Status mix + month sparks */}
-        <div className="bg-panel border border-slate-200 rounded-xl p-4 flex flex-col">
+        <div className="bg-panel border border-slate-200 rounded-xl p-4 flex flex-col flex-1">
           <div className="flex items-baseline justify-between mb-3">
             <h2 className="text-base font-bold text-slate-900">Status Mix</h2>
             <span className="text-[11px] text-slate-500">{fmt(total)} styles</span>
@@ -338,7 +347,64 @@ export function AnalyticsDashboard({
             </div>
           </div>
         </div>
+        </div>
       </section>
+    </div>
+  );
+}
+
+/** Spider chart: pending (cyan) and SLA breaches (red) per approval step. */
+function BottleneckRadar({ rows }: { rows: DashboardAnalytics['departmentMatrix'] }) {
+  const size = 260;
+  const c = size / 2;
+  const R = 88;
+  const n = rows.length || 1;
+  const max = Math.max(1, ...rows.map((r) => r.bottleneckCount));
+  // Square-root scale so small queues still show next to a big one.
+  const pt = (i: number, v: number) => {
+    const a = (Math.PI * 2 * i) / n - Math.PI / 2;
+    const r = (v <= 0 ? 0 : Math.sqrt(v / max)) * R;
+    return [c + Math.cos(a) * r, c + Math.sin(a) * r];
+  };
+  const ring = (f: number) =>
+    rows.map((_, i) => {
+      const a = (Math.PI * 2 * i) / n - Math.PI / 2;
+      return `${c + Math.cos(a) * R * f},${c + Math.sin(a) * R * f}`;
+    }).join(' ');
+  const poly = (key: 'bottleneckCount' | 'slaBreachCount') => rows.map((r, i) => pt(i, r[key]).join(',')).join(' ');
+  const short = (label: string) => label.replace(/^BOM - /, '').replace(/^Approval - /, '').replace(/ Dep$/, '');
+  return (
+    <div className="bg-panel border border-slate-200 rounded-xl p-4">
+      <div className="flex items-baseline justify-between">
+        <h2 className="text-base font-bold text-slate-900">Bottleneck Radar</h2>
+        <span className="text-[11px] uppercase tracking-wider text-slate-500">pending per step</span>
+      </div>
+      <svg viewBox={`-50 -6 ${size + 100} ${size + 12}`} className="w-full max-w-[360px] mx-auto block" role="img" aria-label="Pending and SLA breaches per step">
+        {[0.25, 0.5, 0.75, 1].map((f) => (
+          <polygon key={f} points={ring(f)} fill="none" stroke="var(--t-s200)" strokeWidth="1" />
+        ))}
+        {rows.map((_, i) => {
+          const a = (Math.PI * 2 * i) / n - Math.PI / 2;
+          return <line key={i} x1={c} y1={c} x2={c + Math.cos(a) * R} y2={c + Math.sin(a) * R} stroke="var(--t-s200)" strokeWidth="1" />;
+        })}
+        <polygon points={poly('bottleneckCount')} fill="color-mix(in srgb, var(--t-brand) 22%, transparent)" stroke="var(--t-brand)" strokeWidth="2" strokeLinejoin="round" style={{ filter: 'drop-shadow(0 0 6px color-mix(in srgb, var(--t-brand) 50%, transparent))' }} />
+        <polygon points={poly('slaBreachCount')} fill="color-mix(in srgb, var(--t-r600) 25%, transparent)" stroke="var(--t-r600)" strokeWidth="1.5" strokeLinejoin="round" />
+        {rows.map((r, i) => {
+          const a = (Math.PI * 2 * i) / n - Math.PI / 2;
+          const x = c + Math.cos(a) * (R + 22);
+          const y = c + Math.sin(a) * (R + 16);
+          return (
+            <text key={r.department} x={x} y={y + 3} textAnchor={Math.abs(Math.cos(a)) < 0.2 ? 'middle' : Math.cos(a) > 0 ? 'start' : 'end'} fontSize="10" fill="var(--t-s500)">
+              {short(r.label)}
+              <title>{`${r.label}: ${r.bottleneckCount} pending, ${r.slaBreachCount} past SLA`}</title>
+            </text>
+          );
+        })}
+      </svg>
+      <div className="flex justify-center gap-5 text-xs text-slate-600">
+        <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-blue-600" aria-hidden="true" />Pending</span>
+        <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-red-600" aria-hidden="true" />SLA breach</span>
+      </div>
     </div>
   );
 }

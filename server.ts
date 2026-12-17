@@ -130,6 +130,14 @@ async function listUsers(includeInactive = false): Promise<WorkspaceUser[]> {
 }
 
 function enrichStyleWithSla(style: MasterStyleRecord, deptRolesMap: Map<DepartmentName, DepartmentRoleRecord>): MasterStyleRecord {
+  // A style that was waiting on a step that no longer exists (the old Final step) is done once every step approved.
+  if (
+    style.Overall_Status !== 'Ready for Production' &&
+    style.Overall_Status !== 'Not Started' &&
+    DEPT_LIST.every((d) => (style as unknown as Record<string, unknown>)[`${d}_Status`] === 'Approved')
+  ) {
+    style = { ...style, Overall_Status: 'Ready for Production', Current_Bottleneck: 'Completed' };
+  }
   const now = new Date();
   const lastUpdatedMs = Date.parse(style.Last_Updated);
   const daysSinceUpdate = Number.isNaN(lastUpdatedMs)
@@ -709,7 +717,7 @@ app.post('/api/styles/:id/comments', wrap(async (req, res) => {
   const deptRoles = await getAllDepartmentRoles();
   const allUsers = await listUsers();
   const message = `${user.Name} on ${styleId}: ${bodyText ? `"${bodyText}"` : `shared ${attachments.length} image attachment(s).`}`;
-  const aliases: Record<string, DepartmentName> = { qa: 'Quality', bom: 'Fabric', sumit: 'Final', designdep: 'Design' };
+  const aliases: Record<string, DepartmentName> = { qa: 'Quality', bom: 'Fabric', designdep: 'Design' };
 
   await withNotifications(async (tx, outbox) => {
     const style = await tx.get<MasterStyleRecord & Record<string, unknown>>(C.styles, styleId);

@@ -2,6 +2,7 @@ import { AlertTriangle, CheckCircle2, Clock, ExternalLink, FileText, RotateCcw, 
 import { useEffect, useState } from 'react';
 import { DEPARTMENTS, DEPARTMENT_LABELS, type DepartmentName, type DeptApprovalStatus, type MasterStyleRecord, type OverallStatus } from '../types/plm.ts';
 import { formatShortDate } from '../lib/api.ts';
+import { colorHex, colorName, splitColorways } from '../lib/colors.ts';
 
 interface MasterStyleTableProps {
   styles: MasterStyleRecord[];
@@ -30,7 +31,6 @@ const DEPT_SHORT: Record<DepartmentName, string> = {
   Trims: 'TRM',
   Packing: 'PCK',
   Anirudh: 'ANI',
-  Final: 'FIN',
 };
 
 const PAGE = 150;
@@ -39,7 +39,7 @@ function renderOverallStatus(status: OverallStatus) {
   switch (status) {
     case 'Ready for Production':
       return (
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 whitespace-nowrap">
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-current/30 bg-current/[0.06] text-xs font-semibold text-emerald-700 whitespace-nowrap">
           <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           Ready for Production
         </span>
@@ -47,14 +47,14 @@ function renderOverallStatus(status: OverallStatus) {
     case 'Pending Approval':
     case 'In Progress':
       return (
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 whitespace-nowrap">
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-current/30 bg-current/[0.06] text-xs font-semibold text-blue-700 whitespace-nowrap">
           <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           {status}
         </span>
       );
     case 'Correction Needed':
       return (
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-700 whitespace-nowrap">
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-current/30 bg-current/[0.06] text-xs font-semibold text-red-700 whitespace-nowrap">
           <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           Correction Needed
         </span>
@@ -70,9 +70,9 @@ function renderOverallStatus(status: OverallStatus) {
 }
 
 function getDeptBarColor(status: DeptApprovalStatus, isCurrent: boolean): string {
-  if (status === 'Approved') return 'bg-blue-600';
+  if (status === 'Approved') return 'bg-emerald-600';
   if (status === 'Correction Needed') return 'bg-red-600';
-  if (isCurrent) return 'bg-transparent ring-[1.5px] ring-inset ring-blue-600 step-live';
+  if (isCurrent) return 'bg-blue-600 step-live';
   return 'bg-slate-200';
 }
 
@@ -238,7 +238,7 @@ export function MasterStyleTable({
             <button
               type="button"
               onClick={onOpenIntake}
-              className="mt-4 px-4 py-2 text-xs font-medium text-white bg-brand hover:bg-brand-strong shadow-brand rounded-md transition-colors cursor-pointer"
+              className="mt-4 px-4 py-2 text-xs font-medium text-on-brand bg-brand hover:bg-brand-strong shadow-brand rounded-md transition-colors cursor-pointer"
             >
               Create New Style Intake
             </button>
@@ -248,88 +248,111 @@ export function MasterStyleTable({
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-600">
-                <th className="py-2.5 px-4">Style ID</th>
-                <th className="py-2.5 px-4">Description · Sample · Plan</th>
-                <th className="py-2.5 px-4">Target Deadline</th>
-                <th className="py-2.5 px-4">Assigned Designer</th>
-                <th className="py-2.5 px-4">Ver</th>
-                <th className="py-2.5 px-4">Overall Status</th>
-                <th className="py-2.5 px-4">Current Bottleneck</th>
-                <th className="py-2.5 px-4">{DEPARTMENTS.length}-Step Pipeline</th>
-                <th className="py-2.5 px-4 text-right">Workspace</th>
+              <tr className="border-b border-slate-200 bg-slate-50/70 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+                <th className="py-3 px-4">Style</th>
+                <th className="py-3 px-4">Designer</th>
+                <th className="py-3 px-4">Colors</th>
+                <th className="py-3 px-4">Pipeline · {DEPARTMENTS.length} steps</th>
+                <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4">Now with</th>
+                <th className="py-3 px-4">Plan · Ver</th>
+                <th className="py-3 px-4">Deadline</th>
+                <th className="py-3 px-4 text-right"><span className="sr-only">Open</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
-              {filtered.slice(0, shown).map((style) => (
+              {filtered.slice(0, shown).map((style) => {
+                const designer = style.Designer_Name || style.Assigned_Designer.split('@')[0] || '';
+                const swatches = splitColorways(style.Colorways || '');
+                return (
                 <tr
                   key={style.Style_ID}
                   onClick={() => onOpenStyle(style.Style_ID)}
                   className="hover:bg-slate-50/90 transition-colors cursor-pointer group"
                 >
-                  <td className="py-2.5 px-4 font-mono font-semibold text-slate-900 whitespace-nowrap">
-                    {style.Style_ID}
-                  </td>
-                  <td className="py-2.5 px-4 text-xs text-slate-600 whitespace-nowrap">
-                    <span className="text-slate-800">{style.Style_Description || style.Lot_No}</span>
-                    <span className="mx-1.5 text-slate-300" aria-hidden="true">·</span>
-                    <span className="font-mono">{style.Sample_No || style.Season}</span>
-                    <span className="mx-1.5 text-slate-300" aria-hidden="true">·</span>
-                    <span>{style.Monthly_Plan}</span>
-                  </td>
-                  <td className="py-2.5 px-4 text-xs whitespace-nowrap">
-                    <div className="flex items-center gap-1.5">
-                      <span className={`font-mono tabular-nums ${style.Is_Overdue ? 'text-red-700 font-semibold' : 'text-slate-700'}`}>
-                        {style.Target_Deadline ? formatShortDate(style.Target_Deadline) : '—'}
-                      </span>
-                      {style.SLA_Breached && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-red-700" title="Overdue or SLA Target Breached">
-                          <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />
-                          SLA
-                        </span>
-                      )}
+                  <td className="py-3 px-4 whitespace-nowrap">
+                    <div className="font-mono font-semibold text-slate-900">{style.Style_ID}</div>
+                    <div className="text-[11px] text-slate-500 max-w-[240px] truncate">
+                      {style.Style_Description || style.Lot_No}
+                      {(style.Sample_No || style.Season) && <> · <span className="font-mono">{style.Sample_No || style.Season}</span></>}
                     </div>
                   </td>
-                  <td className="py-2.5 px-4 text-xs text-slate-700 whitespace-nowrap">
-                    {style.Designer_Name || style.Assigned_Designer.split('@')[0] || '—'}
+                  <td className="py-3 px-4 text-xs text-slate-800 whitespace-nowrap">
+                    {designer ? (
+                      <span className="inline-flex items-center gap-2">
+                        <span className="grid place-items-center w-6 h-6 rounded-full bg-brand text-on-brand text-[10px] font-bold" aria-hidden="true">
+                          {designer[0].toUpperCase()}
+                        </span>
+                        {designer}
+                      </span>
+                    ) : (
+                      <span className="text-slate-400">—</span>
+                    )}
                   </td>
-                  <td className="py-2.5 px-4 font-mono tabular-nums text-xs font-medium text-slate-800 whitespace-nowrap">
-                    {style.Techpack_Version}
-                    {style.Bar ? <span className="text-slate-400"> · {style.Bar}</span> : null}
+                  <td className="py-3 px-4">
+                    {swatches.length ? (
+                      <div className="flex -space-x-1" title={swatches.map(colorName).join(', ')}>
+                        {swatches.slice(0, 5).map((c, i) => (
+                          <span
+                            key={i}
+                            className="w-3.5 h-3.5 rounded-full border border-slate-300"
+                            style={{ background: colorHex(c) || 'var(--t-s200)' }}
+                          />
+                        ))}
+                        {swatches.length > 5 && <span className="pl-2 text-[10px] text-slate-500">+{swatches.length - 5}</span>}
+                      </div>
+                    ) : (
+                      <span className="text-slate-400 text-xs">—</span>
+                    )}
                   </td>
-                  <td className="py-2.5 px-4 whitespace-nowrap">
-                    {renderOverallStatus(style.Overall_Status)}
-                  </td>
-                  <td className="py-2.5 px-4 text-xs font-medium text-slate-800 whitespace-nowrap">
-                    {style.Current_Bottleneck}
-                  </td>
-                  <td className="py-2.5 px-4 whitespace-nowrap">
-                    <div className="flex items-center gap-1" title={DEPARTMENTS.map((d) => DEPARTMENT_LABELS[d]).join(' · ')}>
+                  <td className="py-3 px-4 whitespace-nowrap">
+                    <div className="flex items-center gap-1" title={DEPARTMENTS.map((d) => DEPARTMENT_LABELS[d]).join(' → ')}>
                       {DEPARTMENTS.map((dept) => {
                         const statusVal = style[`${dept}_Status` as keyof MasterStyleRecord] as DeptApprovalStatus;
                         const isCurrent = style.Current_Bottleneck === dept;
                         return (
-                          <div key={dept} className="flex flex-col items-center gap-0.5">
-                            <span
-                              className={`w-4 h-1.5 rounded-[1px] ${getDeptBarColor(statusVal, isCurrent)}`}
-                              title={`${DEPARTMENT_LABELS[dept]}: ${statusVal}`}
-                            />
-                            <span className="text-[9px] font-mono text-slate-400 leading-none">
-                              {DEPT_SHORT[dept]}
-                            </span>
-                          </div>
+                          <span
+                            key={dept}
+                            className={`w-5 h-1.5 rounded-full ${getDeptBarColor(statusVal, isCurrent)}`}
+                            title={`${DEPARTMENT_LABELS[dept]} (${DEPT_SHORT[dept]}): ${statusVal}`}
+                          />
                         );
                       })}
                     </div>
                   </td>
-                  <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                  <td className="py-3 px-4 whitespace-nowrap">{renderOverallStatus(style.Overall_Status)}</td>
+                  <td className="py-3 px-4 text-xs whitespace-nowrap">
+                    <div className="font-medium text-slate-800">
+                      {DEPARTMENT_LABELS[style.Current_Bottleneck as DepartmentName] || style.Current_Bottleneck}
+                    </div>
+                    {style.SLA_Breached && (
+                      <div className="inline-flex items-center gap-1 text-[11px] font-mono text-amber-700" title="Overdue or SLA target passed">
+                        <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />
+                        SLA {style.Days_Since_Update ?? 0}d
+                      </div>
+                    )}
+                  </td>
+                  <td className="py-3 px-4 text-xs text-slate-600 whitespace-nowrap">
+                    {style.Monthly_Plan}
+                    <span className="ml-1.5 font-mono text-slate-800">
+                      {style.Techpack_Version}
+                      {style.Bar ? <span className="text-slate-400">·{style.Bar}</span> : null}
+                    </span>
+                  </td>
+                  <td className="py-3 px-4 text-xs whitespace-nowrap">
+                    <span className={`font-mono tabular-nums ${style.Is_Overdue ? 'text-red-700 font-semibold' : 'text-slate-600'}`}>
+                      {style.Target_Deadline ? formatShortDate(style.Target_Deadline) : '—'}
+                    </span>
+                  </td>
+                  <td className="py-3 px-4 text-right whitespace-nowrap">
                     <span className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 group-hover:text-blue-800">
                       Open
                       <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                     </span>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
           {filtered.length > shown && (

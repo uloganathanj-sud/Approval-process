@@ -1,6 +1,6 @@
 # Approval Process: Techpack & Multi-Department Approval Portal
 
-The portal tracks each garment style from style intake, through the techpack and the 9 approval steps of the PRE-PRODUCTION TECHPACK APPROVAL sheet, in order (Design Dep → Quality → Pattern → Merch → BOM-Fabric → BOM-Trims → BOM-Packing → Approval - Anirudh → Final Approval - Sumit Sir), to Ready for Production. Along the way it keeps an audit log, supports comments with @mentions, sends email alerts and reports on SLAs.
+The portal tracks each garment style from style intake, through the techpack and the 8 approval steps of the PRE-PRODUCTION TECHPACK APPROVAL sheet, in order (Design Dep → Quality → Pattern → Merch → BOM-Fabric → BOM-Trims → BOM-Packing → Approval - Anirudh), to Ready for Production. Along the way it keeps an audit log, supports comments with @mentions, sends email alerts and reports on SLAs.
 
 There are two ways to run it, with the same screens:
 
