@@ -501,6 +501,15 @@ export default function App() {
                     (session?.allowedDomains ?? []).map((d) => '@' + d).join(' / ') || 'company'
                   } Google account.`}
               </p>
+              {authError && (
+                <button
+                  type="button"
+                  onClick={() => window.location.reload()}
+                  className="px-4 py-2 text-sm font-semibold rounded-lg bg-brand text-on-brand cursor-pointer"
+                >
+                  Reload
+                </button>
+              )}
             </>
           )}
         </div>

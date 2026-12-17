@@ -139,12 +139,14 @@ function api(requestJson) {
     if (method !== 'GET') {
       lock = LockService.getScriptLock();
       lock.waitLock(30000);
+      lockHeld_ = true;
     }
     var data = route_(method, String(req.path || ''), req.query || {}, req.body || {}, new Db_(), outbox);
     if (lock) {
       SpreadsheetApp.flush();
       lock.releaseLock();
       lock = null;
+      lockHeld_ = false;
     }
     sendMails_(outbox);
     return JSON.stringify({ status: data && data.__status ? data.__status : 200, data: data && data.__status ? data.body : data });
@@ -156,6 +158,7 @@ function api(requestJson) {
     return JSON.stringify({ status: 500, data: { error: 'Something went wrong. Please try again.' } });
   } finally {
     if (lock) lock.releaseLock();
+    lockHeld_ = false;
   }
 }
 
@@ -182,6 +185,7 @@ function spreadsheet_() {
 }
 
 var sheetChecked_ = {};
+var lockHeld_ = false; // true while this execution holds the script lock
 
 function ensureSize_(sh, rows, cols) {
   if (sh.getMaxColumns() < cols) sh.insertColumnsAfter(sh.getMaxColumns(), cols - sh.getMaxColumns());
@@ -210,13 +214,40 @@ function sheetFor_(name) {
     return sh;
   }
   if (sheetChecked_[name]) return sh;
-  sheetChecked_[name] = true;
-  var width = Math.max(sh.getLastColumn(), 1);
-  var header = sh.getRange(1, 1, 1, width).getValues()[0].map(function (h) { return String(h).trim(); });
   var wanted = t.cols.map(function (c) { return c[0]; });
-  if (header.slice(0, wanted.length).join('|') === wanted.join('|') && header.length <= wanted.length) return sh;
-  migrateSheet_(sh, t, header);
+  if (headerOk_(readHeader_(sh), wanted)) {
+    sheetChecked_[name] = true;
+    return sh;
+  }
+  // Columns changed: only one execution may rewrite the tab. The page sends several requests at once,
+  // so the others wait here and then see the new header.
+  var lock = LockService.getScriptLock();
+  var mine = !lockHeld_;
+  if (mine && !lock.tryLock(120000)) throw httpError_(503, 'The portal is updating its sheet. Please reload in a minute.');
+  try {
+    SpreadsheetApp.flush();
+    var header = readHeader_(sh);
+    if (!headerOk_(header, wanted)) {
+      if (header.indexOf(wanted[0]) === -1 && sh.getLastRow() > 1) {
+        throw httpError_(500, 'The ' + name + ' tab header row looks wrong (no ' + wanted[0] + ' column). Not changing it; restore the header row or the sheet version.');
+      }
+      migrateSheet_(sh, t, header);
+      SpreadsheetApp.flush();
+    }
+  } finally {
+    if (mine) lock.releaseLock();
+  }
+  sheetChecked_[name] = true;
   return sh;
+}
+
+function readHeader_(sh) {
+  var width = Math.max(sh.getLastColumn(), 1);
+  return sh.getRange(1, 1, 1, width).getValues()[0].map(function (h) { return String(h).trim(); });
+}
+
+function headerOk_(header, wanted) {
+  return header.slice(0, wanted.length).join('|') === wanted.join('|') && header.length <= wanted.length;
 }
 
 function migrateSheet_(sh, t, header) {
@@ -1323,6 +1354,7 @@ function importApprovalRows_(rows) {
   var db = new Db_();
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);
+  lockHeld_ = true;
   try {
     var groups = {};
     rows.forEach(function (r) { (groups[r.styleId] = groups[r.styleId] || []).push(r); });
@@ -1393,6 +1425,7 @@ function importApprovalRows_(rows) {
     return { styles: styles.length, rows: count, existing: existing, linked: linked };
   } finally {
     lock.releaseLock();
+    lockHeld_ = false;
   }
 }
 

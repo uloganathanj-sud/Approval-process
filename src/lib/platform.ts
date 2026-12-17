@@ -30,6 +30,8 @@ export interface GasResponse {
 }
 
 /** Sends one API request to Code.gs `api()`; resolves with the HTTP-like status and JSON body. */
+const GAS_TIMEOUT_MS = 90000;
+
 export function gasRequest(method: string, url: string, body?: string): Promise<GasResponse> {
   return new Promise((resolve, reject) => {
     const parsed = new URL(url, 'https://app.local');
@@ -42,15 +44,23 @@ export function gasRequest(method: string, url: string, body?: string): Promise<
       query,
       body: body ? JSON.parse(body) : null,
     });
+    // google.script.run can stay silent (script quota, a dropped connection): never leave the page spinning.
+    const timer = setTimeout(() => {
+      reject(new Error('The server took too long to answer. Please reload the page.'));
+    }, GAS_TIMEOUT_MS);
     google.script.run
       .withSuccessHandler((raw) => {
+        clearTimeout(timer);
         try {
           resolve(JSON.parse(raw) as GasResponse);
         } catch {
           reject(new Error('Unexpected response from the server.'));
         }
       })
-      .withFailureHandler((err) => reject(new Error(err?.message || 'Could not reach the server.')))
+      .withFailureHandler((err) => {
+        clearTimeout(timer);
+        reject(new Error(err?.message || 'Could not reach the server.'));
+      })
       .api(req);
   });
 }
