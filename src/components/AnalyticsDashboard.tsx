@@ -109,7 +109,7 @@ export function AnalyticsDashboard({
       <LoaderOverlay show={refreshing} label="Filtering…" />
 
       {/* KPI row */}
-      <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4" aria-label="Key numbers">
+      <section className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-4 gap-4" aria-label="Key numbers">
         <button
           type="button"
           onClick={() => onDrillDownStatus('ALL')}
@@ -179,7 +179,7 @@ export function AnalyticsDashboard({
         })}
       </section>
 
-      <section className="grid grid-cols-1 xl:grid-cols-[1.6fr_1fr] gap-4">
+      <section className="grid grid-cols-1 2xl:grid-cols-[1.6fr_1fr] gap-4">
         {/* 9-step pipeline */}
         <div className="bg-panel border border-slate-200 rounded-xl p-4">
           <div className="flex items-baseline justify-between mb-3">

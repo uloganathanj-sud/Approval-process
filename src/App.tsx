@@ -52,7 +52,7 @@ import { LoginScreen } from './components/LoginScreen.tsx';
 import { UsersAdminView } from './components/UsersAdminView.tsx';
 import { ColorListView } from './components/ColorListView.tsx';
 import { PeriodFilter } from './components/PeriodFilter.tsx';
-import { NotStartedPanel } from './components/NotStartedPanel.tsx';
+import { StyleListPanel } from './components/StyleListPanel.tsx';
 import { BrandMark } from './components/BrandMark.tsx';
 import { LogoLoader, LoaderOverlay } from './components/LogoLoader.tsx';
 import { BRAND_NAME } from './lib/brand.ts';
@@ -414,6 +414,18 @@ export default function App() {
         .filter((s) => s.Overall_Status === 'Not Started')
         .sort((a, b) => (a.Created_Date || '').localeCompare(b.Created_Date || '')),
     [visibleStyles]
+  );
+  // Sent back for a fix: a designer sees their own, everyone else all of them. Waiting longest first.
+  const correctionStyles = useMemo(
+    () =>
+      visibleStyles
+        .filter(
+          (s) =>
+            s.Overall_Status === 'Correction Needed' &&
+            (currentUser.Role !== 'Designer' || s.Assigned_Designer.toLowerCase() === currentUser.Email.toLowerCase())
+        )
+        .sort((a, b) => (a.Last_Updated || '').localeCompare(b.Last_Updated || '')),
+    [visibleStyles, currentUser]
   );
 
   const actionQueueStyles = useMemo(() => {
@@ -822,27 +834,41 @@ export default function App() {
 
           {section === 'overview' && (
             <div className="space-y-5">
-              {(seesAllNotStarted || currentUser.Role === 'Designer') && (
-                <NotStartedPanel
-                  styles={notStartedStyles}
-                  mineOnly={!seesAllNotStarted}
-                  onOpenStyle={handleOpenStyle}
-                  onShowAll={() => handleDrillDownStatus('Not Started')}
-                />
-              )}
-              <AnalyticsDashboard
-                analytics={analytics}
-                styles={visibleStyles}
-                loading={loading || (!analytics && analyticsLoading)}
-                refreshing={analyticsLoading && Boolean(analytics)}
-                monthCounts={yearMonthCounts}
-                pickedMonths={isFiltered(period) ? selectedMonths(period) : null}
-                sparkLabel={period.year === 'ALL' ? 'all years' : period.year}
-                onPickMonth={pickMonthFromChart}
-                onDrillDownStatus={handleDrillDownStatus}
-                onDrillDownDepartment={handleDrillDownDepartment}
-                onOpenStyle={handleOpenStyle}
-              />
+              <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-5 items-start">
+                <div className="min-w-0">
+                  <AnalyticsDashboard
+                    analytics={analytics}
+                    styles={visibleStyles}
+                    loading={loading || (!analytics && analyticsLoading)}
+                    refreshing={analyticsLoading && Boolean(analytics)}
+                    monthCounts={yearMonthCounts}
+                    pickedMonths={isFiltered(period) ? selectedMonths(period) : null}
+                    sparkLabel={period.year === 'ALL' ? 'all years' : period.year}
+                    onPickMonth={pickMonthFromChart}
+                    onDrillDownStatus={handleDrillDownStatus}
+                    onDrillDownDepartment={handleDrillDownDepartment}
+                    onOpenStyle={handleOpenStyle}
+                  />
+                </div>
+                <aside className="space-y-4 xl:sticky xl:top-4" aria-label="Styles to act on">
+                  {(seesAllNotStarted || currentUser.Role === 'Designer') && (
+                    <StyleListPanel
+                      kind="not-started"
+                      styles={notStartedStyles}
+                      mineOnly={!seesAllNotStarted}
+                      onOpenStyle={handleOpenStyle}
+                      onShowAll={() => handleDrillDownStatus('Not Started')}
+                    />
+                  )}
+                  <StyleListPanel
+                    kind="correction"
+                    styles={correctionStyles}
+                    mineOnly={currentUser.Role === 'Designer'}
+                    onOpenStyle={handleOpenStyle}
+                    onShowAll={() => handleDrillDownStatus('Correction Needed')}
+                  />
+                </aside>
+              </div>
               {trackerTable(visibleStyles)}
             </div>
           )}
