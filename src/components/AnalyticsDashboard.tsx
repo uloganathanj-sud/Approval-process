@@ -1,306 +1,344 @@
-import { AlertTriangle, ArrowUpRight, CheckCircle2, Clock, Layers, RotateCcw } from 'lucide-react';
-import type {
-  DashboardAnalytics,
-  DepartmentName,
-  OverallStatus,
-  TimeframeFilter,
-} from '../types/plm.ts';
+import { AlertTriangle, ArrowUpRight, CheckCircle2, Clock, RotateCcw } from 'lucide-react';
+import type { DashboardAnalytics, DepartmentName, OverallStatus } from '../types/plm.ts';
+import { MONTH_SHORT } from '../lib/period.ts';
+import { LoaderOverlay, LogoLoader } from './LogoLoader.tsx';
 
 interface AnalyticsDashboardProps {
   analytics: DashboardAnalytics | null;
+  /** First load: nothing to show yet. */
   loading: boolean;
-  timeframe: TimeframeFilter;
-  monthlyPlan: string;
-  availableMonths: string[];
-  onTimeframeChange: (tf: TimeframeFilter) => void;
-  onMonthlyPlanChange: (plan: string) => void;
+  /** A new period is being fetched: keep the old numbers under the loader. */
+  refreshing: boolean;
+  /** Styles per month (Jan–Dec) for the chosen year. */
+  monthCounts: number[];
+  /** Months currently picked (null = none). */
+  pickedMonths: number[] | null;
+  sparkLabel: string;
+  onPickMonth: (month: number) => void;
   onDrillDownStatus: (status: OverallStatus | 'ALL') => void;
   onDrillDownDepartment: (dept: DepartmentName) => void;
   onOpenStyle: (styleId: string) => void;
 }
 
-const TIMEFRAME_OPTIONS: { id: TimeframeFilter; label: string }[] = [
-  { id: 'all', label: 'All Time' },
-  { id: 'day', label: 'Day' },
-  { id: 'week', label: 'Week' },
-  { id: 'month', label: 'Month' },
-  { id: 'year', label: 'Year' },
-];
+const fmt = (n: number) => n.toLocaleString();
+const pct = (part: number, whole: number) => (whole ? Math.round((part / whole) * 100) : 0);
 
 export function AnalyticsDashboard({
   analytics,
   loading,
-  timeframe,
-  monthlyPlan,
-  availableMonths,
-  onTimeframeChange,
-  onMonthlyPlanChange,
+  refreshing,
+  monthCounts,
+  pickedMonths,
+  sparkLabel,
+  onPickMonth,
   onDrillDownStatus,
   onDrillDownDepartment,
   onOpenStyle,
 }: AnalyticsDashboardProps) {
   if (loading || !analytics) {
     return (
-      <div className="space-y-6">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-          {Array.from({ length: 5 }).map((_, idx) => (
-            <div key={idx} className="h-28 bg-white border border-slate-200 rounded-lg animate-pulse" />
-          ))}
-        </div>
-        <div className="h-80 bg-white border border-slate-200 rounded-lg animate-pulse" />
+      <div className="bg-panel border border-slate-200 rounded-xl h-72 grid place-items-center">
+        <LogoLoader label="Loading the dashboard…" />
       </div>
     );
   }
 
-  const kpiCards: Array<{
+  const total = analytics.totalPlanned;
+  const readyPct = pct(analytics.readyForProduction, total);
+  const ringR = 47;
+  const ringC = 2 * Math.PI * ringR;
+
+  const kpis: Array<{
     label: string;
     value: number;
-    subtext: string;
-    statusFilter: OverallStatus | 'ALL';
-    icon: typeof Layers;
-    accentText: string;
+    sub: string;
+    status: OverallStatus;
+    color: string;
+    bar: string;
+    icon: typeof Clock;
   }> = [
     {
-      label: 'Total Planned Styles',
-      value: analytics.totalPlanned,
-      subtext: 'Active seasonal intake',
-      statusFilter: 'ALL',
-      icon: Layers,
-      accentText: 'text-slate-900',
-    },
-    {
-      label: 'Ready for Production',
+      label: 'Ready for production',
       value: analytics.readyForProduction,
-      subtext: '100% 8-stage sign-off',
-      statusFilter: 'Ready for Production',
+      sub: 'all 9 steps cleared',
+      status: 'Ready for Production',
+      color: 'text-emerald-700',
+      bar: 'bg-emerald-600',
       icon: CheckCircle2,
-      accentText: 'text-emerald-700',
     },
     {
-      label: 'Pending Approval',
+      label: 'In approval',
       value: analytics.inProgressOrPending,
-      subtext: 'In department review',
-      statusFilter: 'Pending Approval',
+      sub: `${fmt(analytics.slaBreachTotal)} past SLA`,
+      status: 'Pending Approval',
+      color: 'text-blue-700',
+      bar: 'bg-blue-600',
       icon: Clock,
-      accentText: 'text-amber-700',
     },
     {
-      label: 'Correction Needed',
+      label: 'Correction needed',
       value: analytics.correctionNeeded,
-      subtext: 'Re-techpack loop',
-      statusFilter: 'Correction Needed',
+      sub: 'back with designers',
+      status: 'Correction Needed',
+      color: 'text-red-700',
+      bar: 'bg-red-600',
       icon: RotateCcw,
-      accentText: 'text-red-700',
-    },
-    {
-      label: 'Not Started',
-      value: analytics.notStarted,
-      subtext: 'Awaiting V1 upload',
-      statusFilter: 'Not Started',
-      icon: AlertTriangle,
-      accentText: 'text-slate-600',
     },
   ];
 
-  const maxBottleneck = Math.max(
-    1,
-    ...analytics.departmentMatrix.map((d) => d.bottleneckCount + d.correctionsRaisedCount)
-  );
+  // Status donut
+  const mix = [
+    { label: 'Ready', value: analytics.readyForProduction, color: 'var(--t-g600)', status: 'Ready for Production' as OverallStatus },
+    { label: 'In approval', value: analytics.inProgressOrPending, color: 'var(--t-o600)', status: 'Pending Approval' as OverallStatus },
+    { label: 'Correction', value: analytics.correctionNeeded, color: 'var(--t-r600)', status: 'Correction Needed' as OverallStatus },
+    { label: 'Not started', value: analytics.notStarted, color: 'var(--t-s400)', status: 'Not Started' as OverallStatus },
+  ];
+  const donutR = 56;
+  const donutC = 2 * Math.PI * donutR;
+  let offset = 0;
+
+  const maxHold = Math.max(1, ...analytics.departmentMatrix.map((r) => r.bottleneckCount));
+  const maxMonth = Math.max(1, ...monthCounts);
 
   return (
-    <section className="space-y-6">
-      {/* Analytics Filter Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="text-lg font-semibold text-slate-900 tracking-tight">
-            Production Readiness &amp; Pipeline Analytics
-          </h2>
-          <p className="text-sm text-slate-500">
-            Click any KPI card or department bottleneck row to drill down into the Master Style Tracker.
-          </p>
-        </div>
+    <div className="relative space-y-5">
+      <LoaderOverlay show={refreshing} label="Filtering…" />
 
-        <div className="flex flex-wrap items-center gap-3">
-          <div
-            className="inline-flex items-center gap-1 p-1 bg-slate-100 border border-slate-200 rounded-lg"
-            role="group"
-            aria-label="Timeframe filter"
-          >
-            {TIMEFRAME_OPTIONS.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => onTimeframeChange(opt.id)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  timeframe === opt.id
-                    ? 'bg-white text-slate-900 shadow-xs border border-slate-200/80'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
+      {/* KPI row */}
+      <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4" aria-label="Key numbers">
+        <button
+          type="button"
+          onClick={() => onDrillDownStatus('ALL')}
+          className="bg-panel border border-slate-200 rounded-xl p-4 card-edge flex items-center gap-4 text-left hover:border-blue-500 transition-colors cursor-pointer"
+        >
+          <div className="relative shrink-0" style={{ width: 104, height: 104 }}>
+            <svg width="104" height="104" viewBox="0 0 112 112" aria-hidden="true">
+              <circle cx="56" cy="56" r={ringR} fill="none" stroke="var(--t-s200)" strokeWidth="10" />
+              <circle
+                cx="56"
+                cy="56"
+                r={ringR}
+                fill="none"
+                stroke="var(--t-brand)"
+                strokeWidth="10"
+                strokeLinecap="round"
+                strokeDasharray={`${(readyPct / 100) * ringC} ${ringC}`}
+                transform="rotate(-90 56 56)"
+                style={{ transition: 'stroke-dasharray .6s ease', filter: 'drop-shadow(0 0 6px rgba(255,122,26,.45))' }}
+              />
+            </svg>
+            <div className="absolute inset-0 grid place-items-center text-center">
+              <div>
+                <div className="font-display text-xl font-bold text-slate-900 tabular-nums">{readyPct}%</div>
+                <div className="text-[9px] font-semibold tracking-widest text-slate-500">READY</div>
+              </div>
+            </div>
           </div>
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Total styles</div>
+            <div className="font-display text-3xl font-bold text-slate-900 tabular-nums glow-text">{fmt(total)}</div>
+            <div className="text-xs text-slate-500">{fmt(analytics.notStarted)} not started yet</div>
+          </div>
+        </button>
 
-          <label className="inline-flex items-center gap-2 text-xs text-slate-600">
-            <span className="font-medium whitespace-nowrap">Monthly Plan</span>
-            <select
-              value={monthlyPlan}
-              onChange={(e) => onMonthlyPlanChange(e.target.value)}
-              className="bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
-            >
-              <option value="ALL">All Monthly Plans</option>
-              {availableMonths.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-      </div>
-
-      {/* 5 Pipeline KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-        {kpiCards.map((card) => {
-          const Icon = card.icon;
+        {kpis.map((k) => {
+          const Icon = k.icon;
           return (
             <button
-              key={card.label}
+              key={k.label}
               type="button"
-              onClick={() => onDrillDownStatus(card.statusFilter)}
-              className="group text-left bg-white border border-slate-200 hover:border-slate-300 rounded-lg p-4 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              onClick={() => onDrillDownStatus(k.status)}
+              className="bg-panel border border-slate-200 rounded-xl p-4 card-edge text-left hover:border-blue-500 transition-colors cursor-pointer group"
             >
-              <div className="flex items-center justify-between gap-2 mb-3">
-                <span className="text-xs font-medium text-slate-600 truncate">{card.label}</span>
-                <Icon className={`w-4 h-4 shrink-0 ${card.accentText}`} aria-hidden="true" />
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{k.label}</span>
+                <Icon className={`w-4 h-4 ${k.color}`} aria-hidden="true" />
               </div>
-              <div className="flex items-baseline justify-between gap-2">
-                <span className={`text-2xl font-bold font-mono tabular-nums ${card.accentText}`}>
-                  {card.value}
-                </span>
-                <span className="inline-flex items-center gap-0.5 text-xs font-medium text-blue-600 opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
-                  Filter
-                  <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+              <div className={`mt-1 font-display text-3xl font-bold tabular-nums ${k.color}`}>{fmt(k.value)}</div>
+              <div className="flex items-center justify-between text-xs text-slate-500">
+                <span>{k.sub}</span>
+                <span className="inline-flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity text-blue-700">
+                  Open <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
                 </span>
               </div>
-              <div className="mt-1.5 text-xs text-slate-500">{card.subtext}</div>
+              <div className="mt-3 h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                <div className={`h-full rounded-full ${k.bar}`} style={{ width: `${pct(k.value, total)}%` }} />
+              </div>
             </button>
           );
         })}
-      </div>
+      </section>
 
-      {/* Department Bottleneck Matrix */}
-      <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-900">
-              Department Bottleneck &amp; SLA Compliance Matrix
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Sequential approval pipeline load, historical corrections raised, and active SLA breaches across all approval steps.
-            </p>
+      <section className="grid grid-cols-1 xl:grid-cols-[1.6fr_1fr] gap-4">
+        {/* 9-step pipeline */}
+        <div className="bg-panel border border-slate-200 rounded-xl p-4">
+          <div className="flex items-baseline justify-between mb-3">
+            <h2 className="text-base font-bold text-slate-900">9-Step Pipeline</h2>
+            <span className="text-[11px] text-slate-500">who is holding what · click a step</span>
           </div>
-          {analytics.slaBreachTotal > 0 ? (
-            <div className="inline-flex items-center gap-1.5 text-xs font-medium text-red-700">
-              <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span className="tabular-nums">{analytics.slaBreachTotal} style{analytics.slaBreachTotal === 1 ? '' : 's'} breaching target SLA or deadline</span>
-            </div>
-          ) : (
-            <div className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
-              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>All active queues within SLA</span>
-            </div>
-          )}
+          <div className="space-y-1">
+            {analytics.departmentMatrix.map((row, i) => {
+              const hot = row.bottleneckCount === maxHold && maxHold > 5;
+              return (
+                <div key={row.department}>
+                  <button
+                    type="button"
+                    onClick={() => onDrillDownDepartment(row.department)}
+                    className="w-full grid grid-cols-[34px_minmax(0,1.3fr)_minmax(0,1.4fr)_64px_56px] items-center gap-3 px-2 py-2 rounded-lg hover:bg-slate-50 text-left cursor-pointer"
+                  >
+                    <span
+                      className={`grid place-items-center w-8 h-8 rounded-lg font-mono text-xs font-semibold border ${
+                        row.bottleneckCount
+                          ? 'border-blue-600 text-blue-700 bg-blue-50'
+                          : 'border-slate-200 text-slate-500'
+                      }`}
+                    >
+                      {String(i + 1).padStart(2, '0')}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold text-slate-900 truncate">{row.label}</span>
+                      <span className="block text-[11px] text-slate-500 font-mono truncate">
+                        {row.headEmail || 'no head set'} · SLA {row.slaTargetDays}d
+                      </span>
+                    </span>
+                    <span className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                      <span
+                        className={`block h-full rounded-full ${hot ? 'bg-blue-600 shadow-brand' : 'bg-slate-400'}`}
+                        style={{
+                          width: `${row.bottleneckCount ? Math.max(3, Math.sqrt(row.bottleneckCount / maxHold) * 100) : 0}%`,
+                        }}
+                      />
+                    </span>
+                    <span className="text-right">
+                      <span className="block font-mono text-sm font-semibold tabular-nums text-slate-900">
+                        {fmt(row.bottleneckCount)}
+                      </span>
+                      <span className="block text-[9px] tracking-widest text-slate-500">HOLDING</span>
+                    </span>
+                    <span className="text-right">
+                      <span
+                        className={`block font-mono text-sm font-semibold tabular-nums ${
+                          row.slaBreachCount ? 'text-red-700' : 'text-slate-400'
+                        }`}
+                      >
+                        {fmt(row.slaBreachCount)}
+                      </span>
+                      <span className="block text-[9px] tracking-widest text-slate-500">SLA</span>
+                    </span>
+                  </button>
+                  {row.overdueStyles.length > 0 && (
+                    <div className="pl-[54px] pb-1 flex flex-wrap gap-1">
+                      <AlertTriangle className="w-3.5 h-3.5 text-red-700 mt-0.5" aria-hidden="true" />
+                      {row.overdueStyles.slice(0, 8).map((sid) => (
+                        <button
+                          key={sid}
+                          type="button"
+                          onClick={() => onOpenStyle(sid)}
+                          className="px-1.5 py-0.5 rounded border border-red-200 bg-red-50 text-red-700 font-mono text-[10px] hover:border-red-300 cursor-pointer"
+                        >
+                          {sid}
+                        </button>
+                      ))}
+                      {row.overdueStyles.length > 8 && (
+                        <span className="text-[10px] text-slate-500 self-center">+{row.overdueStyles.length - 8} more</span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-600">
-                <th className="py-2.5 px-4">Department</th>
-                <th className="py-2.5 px-4">Head Approver</th>
-                <th className="py-2.5 px-4 text-right">SLA Target</th>
-                <th className="py-2.5 px-4 text-right">Active Bottleneck</th>
-                <th className="py-2.5 px-4 text-right">Total Pending</th>
-                <th className="py-2.5 px-4 text-right">Corrections Raised</th>
-                <th className="py-2.5 px-4">Pipeline Load</th>
-                <th className="py-2.5 px-4">SLA / Overdue Alert</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 text-sm">
-              {analytics.departmentMatrix.map((row) => {
-                const loadWidthPct = Math.min(
-                  100,
-                  Math.round(((row.bottleneckCount + row.correctionsRaisedCount) / maxBottleneck) * 100)
-                );
-                return (
-                  <tr
-                    key={row.department}
-                    onClick={() => onDrillDownDepartment(row.department)}
-                    className="hover:bg-slate-50 transition-colors cursor-pointer"
+        {/* Status mix + month sparks */}
+        <div className="bg-panel border border-slate-200 rounded-xl p-4 flex flex-col">
+          <div className="flex items-baseline justify-between mb-3">
+            <h2 className="text-base font-bold text-slate-900">Status Mix</h2>
+            <span className="text-[11px] text-slate-500">{fmt(total)} styles</span>
+          </div>
+          <div className="flex items-center gap-5">
+            <svg width="150" height="150" viewBox="0 0 150 150" className="shrink-0" role="img" aria-label="Status mix">
+              <circle cx="75" cy="75" r={donutR} fill="none" stroke="var(--t-s100)" strokeWidth="18" />
+              {total > 0 &&
+                mix.map((m) => {
+                  const len = (m.value / total) * donutC;
+                  const el = (
+                    <circle
+                      key={m.label}
+                      cx="75"
+                      cy="75"
+                      r={donutR}
+                      fill="none"
+                      stroke={m.color}
+                      strokeWidth="18"
+                      strokeDasharray={`${len} ${donutC - len}`}
+                      strokeDashoffset={-offset}
+                      transform="rotate(-90 75 75)"
+                    />
+                  );
+                  offset += len;
+                  return el;
+                })}
+              <text x="75" y="72" textAnchor="middle" fontSize="22" fontWeight="700" fill="var(--t-s900)" style={{ fontFamily: 'var(--font-display)' }}>
+                {fmt(total)}
+              </text>
+              <text x="75" y="92" textAnchor="middle" fontSize="9" letterSpacing="2" fill="var(--t-s500)">
+                STYLES
+              </text>
+            </svg>
+            <ul className="space-y-2 min-w-0 flex-1">
+              {mix.map((m) => (
+                <li key={m.label}>
+                  <button
+                    type="button"
+                    onClick={() => onDrillDownStatus(m.status)}
+                    className="w-full flex items-center justify-between gap-2 text-xs hover:text-blue-700 cursor-pointer"
                   >
-                    <td className="py-2.5 px-4 font-medium text-slate-900 whitespace-nowrap">
-                      {row.label}
-                    </td>
-                    <td className="py-2.5 px-4 text-xs font-mono text-slate-600 whitespace-nowrap">
-                      {row.headEmail}
-                    </td>
-                    <td className="py-2.5 px-4 text-right font-mono tabular-nums text-xs text-slate-600 whitespace-nowrap">
-                      {row.slaTargetDays}d
-                    </td>
-                    <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold text-slate-900">
-                      {row.bottleneckCount}
-                    </td>
-                    <td className="py-2.5 px-4 text-right font-mono tabular-nums text-slate-600">
-                      {row.pendingCount}
-                    </td>
-                    <td className="py-2.5 px-4 text-right font-mono tabular-nums text-slate-700">
-                      {row.correctionsRaisedCount}
-                    </td>
-                    <td className="py-2.5 px-4 w-36">
-                      <div className="w-full h-2 bg-slate-100 rounded-sm overflow-hidden">
-                        <div
-                          className={`h-full transition-all ${
-                            row.slaBreachCount > 0 ? 'bg-red-600' : row.bottleneckCount > 0 ? 'bg-blue-600' : 'bg-slate-300'
-                          }`}
-                          style={{ width: `${loadWidthPct}%` }}
-                        />
-                      </div>
-                    </td>
-                    <td className="py-2.5 px-4 whitespace-nowrap">
-                      {row.slaBreachCount > 0 ? (
-                        <div className="flex items-center gap-2 text-xs text-red-700 font-medium">
-                          <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                          <span className="tabular-nums">{row.slaBreachCount} overdue</span>
-                          <span className="text-slate-300" aria-hidden="true">·</span>
-                          <div className="flex items-center gap-1.5">
-                            {row.overdueStyles.map((sid) => (
-                              <button
-                                key={sid}
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onOpenStyle(sid);
-                                }}
-                                className="font-mono underline decoration-red-300 hover:decoration-red-700 cursor-pointer"
-                              >
-                                {sid}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      ) : (
-                        <span className="text-xs text-slate-500">On track</span>
-                      )}
-                    </td>
-                  </tr>
+                    <span className="inline-flex items-center gap-2 text-slate-700">
+                      <span className="w-2.5 h-2.5 rounded-sm" style={{ background: m.color }} aria-hidden="true" />
+                      {m.label}
+                    </span>
+                    <span className="font-mono tabular-nums text-slate-900">
+                      {fmt(m.value)} <span className="text-slate-400">· {pct(m.value, total)}%</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="mt-auto pt-5">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">
+              Styles per month · {sparkLabel}
+            </div>
+            <div className="flex items-end gap-1.5 h-20" role="group" aria-label="Styles per month">
+              {monthCounts.map((n, m) => {
+                const on = pickedMonths?.includes(m) ?? false;
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    title={`${MONTH_SHORT[m]}: ${fmt(n)}`}
+                    aria-label={`${MONTH_SHORT[m]}: ${fmt(n)} styles`}
+                    onClick={() => onPickMonth(m)}
+                    className={`flex-1 rounded-t-md transition-colors cursor-pointer ${
+                      on ? 'bg-blue-600 shadow-brand' : 'bg-slate-300 hover:bg-blue-500'
+                    }`}
+                    style={{ height: `${n ? Math.max(6, (n / maxMonth) * 100) : 3}%` }}
+                  />
                 );
               })}
-            </tbody>
-          </table>
+            </div>
+            <div className="flex gap-1.5 mt-1">
+              {MONTH_SHORT.map((m, i) => (
+                <span key={i} className="flex-1 text-center text-[9px] text-slate-500">
+                  {m[0]}
+                </span>
+              ))}
+            </div>
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
+    </div>
   );
 }

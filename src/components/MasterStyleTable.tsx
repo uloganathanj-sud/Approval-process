@@ -70,9 +70,9 @@ function renderOverallStatus(status: OverallStatus) {
 }
 
 function getDeptBarColor(status: DeptApprovalStatus, isCurrent: boolean): string {
-  if (status === 'Approved') return 'bg-emerald-600';
+  if (status === 'Approved') return 'bg-blue-600';
   if (status === 'Correction Needed') return 'bg-red-600';
-  if (isCurrent) return 'bg-blue-600';
+  if (isCurrent) return 'bg-transparent ring-[1.5px] ring-inset ring-blue-600 step-live';
   return 'bg-slate-200';
 }
 
@@ -93,7 +93,7 @@ export function MasterStyleTable({
   onOpenIntake,
   canCreateIntake,
 }: MasterStyleTableProps) {
-  const seasons = Array.from(new Set(styles.map((s) => s.Season))).sort();
+  const seasons = Array.from(new Set(styles.map((s) => (s.Season || '').trim()).filter(Boolean))).sort();
 
   const filtered = styles.filter((s) => {
     if (statusFilter !== 'ALL' && s.Overall_Status !== statusFilter) return false;
@@ -120,7 +120,7 @@ export function MasterStyleTable({
     statusFilter !== 'ALL' || deptFilter !== 'ALL' || seasonFilter !== 'ALL' || onlyBreached || searchQuery.trim() !== '';
 
   return (
-    <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+    <section className="bg-panel border border-slate-200 rounded-lg overflow-hidden">
       {/* Header & Filter Bar */}
       <div className="px-5 py-4 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
@@ -143,7 +143,7 @@ export function MasterStyleTable({
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Search style, lot, designer..."
-              className="pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-md w-56 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+              className="pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-md w-56 focus:bg-panel focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
             />
           </div>
 
@@ -151,7 +151,7 @@ export function MasterStyleTable({
             value={statusFilter}
             onChange={(e) => onStatusFilterChange(e.target.value as OverallStatus | 'ALL')}
             aria-label="Filter by overall status"
-            className="text-xs bg-white border border-slate-200 rounded-md px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+            className="text-xs bg-panel border border-slate-200 rounded-md px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
           >
             <option value="ALL">All Statuses</option>
             <option value="Not Started">Not Started</option>
@@ -164,7 +164,7 @@ export function MasterStyleTable({
             value={deptFilter}
             onChange={(e) => onDeptFilterChange(e.target.value as DepartmentName | 'ALL')}
             aria-label="Filter by department bottleneck"
-            className="text-xs bg-white border border-slate-200 rounded-md px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+            className="text-xs bg-panel border border-slate-200 rounded-md px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
           >
             <option value="ALL">All Bottlenecks</option>
             {DEPARTMENTS.map((d) => (
@@ -174,11 +174,12 @@ export function MasterStyleTable({
             ))}
           </select>
 
+          {(seasons.length > 0 || seasonFilter !== 'ALL') && (
           <select
             value={seasonFilter}
             onChange={(e) => onSeasonFilterChange(e.target.value)}
             aria-label="Filter by season"
-            className="text-xs bg-white border border-slate-200 rounded-md px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+            className="text-xs bg-panel border border-slate-200 rounded-md px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
           >
             <option value="ALL">All Seasons</option>
             {seasons.map((s) => (
@@ -187,6 +188,7 @@ export function MasterStyleTable({
               </option>
             ))}
           </select>
+          )}
 
           <button
             type="button"
@@ -194,7 +196,7 @@ export function MasterStyleTable({
             className={`px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               onlyBreached
                 ? 'bg-red-50 border-red-300 text-red-700'
-                : 'bg-white border-slate-200 text-slate-600 hover:text-slate-900'
+                : 'bg-panel border-slate-200 text-slate-600 hover:text-slate-900'
             }`}
           >
             SLA Breached Only
@@ -230,13 +232,13 @@ export function MasterStyleTable({
         <div className="py-14 px-6 text-center">
           <p className="text-sm font-medium text-slate-900">No styles match the current filters.</p>
           <p className="text-xs text-slate-500 mt-1">
-            Adjust your timeframe, status, or bottleneck filter, or log a new seasonal style intake.
+            Change the year / month / season, status, or bottleneck filter, or log a new seasonal style intake.
           </p>
           {canCreateIntake && onOpenIntake && (
             <button
               type="button"
               onClick={onOpenIntake}
-              className="mt-4 px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-md transition-colors cursor-pointer"
+              className="mt-4 px-4 py-2 text-xs font-medium text-white bg-brand hover:bg-brand-strong shadow-brand rounded-md transition-colors cursor-pointer"
             >
               Create New Style Intake
             </button>

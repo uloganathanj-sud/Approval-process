@@ -35,7 +35,7 @@ export function NotificationsDrawer({
       aria-modal="true"
       aria-labelledby="notifications-drawer-title"
     >
-      <div className="bg-white w-full max-w-md h-full border-l border-slate-200 shadow-xl flex flex-col">
+      <div className="bg-panel w-full max-w-md h-full border-l border-slate-200 shadow-xl flex flex-col">
         <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
           <div>
             <h2 id="notifications-drawer-title" className="text-base font-semibold text-slate-900">
@@ -62,7 +62,7 @@ export function NotificationsDrawer({
               type="button"
               onClick={() => onScopeChange('mine')}
               className={`px-2.5 py-1 text-xs font-medium rounded cursor-pointer ${
-                scope === 'mine' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                scope === 'mine' ? 'bg-panel text-slate-900 shadow-xs' : 'text-slate-600'
               }`}
             >
               My Inbox
@@ -71,7 +71,7 @@ export function NotificationsDrawer({
               type="button"
               onClick={() => onScopeChange('all')}
               className={`px-2.5 py-1 text-xs font-medium rounded cursor-pointer ${
-                scope === 'all' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                scope === 'all' ? 'bg-panel text-slate-900 shadow-xs' : 'text-slate-600'
               }`}
             >
               All System Alerts
@@ -101,7 +101,7 @@ export function NotificationsDrawer({
               <div
                 key={n.Notification_ID}
                 className={`p-4 space-y-1.5 transition-colors ${
-                  n.Is_Read ? 'bg-white' : 'bg-blue-50/40'
+                  n.Is_Read ? 'bg-panel' : 'bg-blue-50/40'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">

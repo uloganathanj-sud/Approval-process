@@ -59,7 +59,7 @@ export function ColorwayPicker({ value, onChange, colors, placeholder, size = 's
   return (
     <div className="relative">
       <div
-        className={`flex flex-wrap items-center gap-1.5 w-full px-2 py-1.5 ${text} bg-white border border-slate-200 rounded-md focus-within:ring-2 focus-within:ring-blue-600/20 focus-within:border-blue-600`}
+        className={`flex flex-wrap items-center gap-1.5 w-full px-2 py-1.5 ${text} bg-panel border border-slate-200 rounded-md focus-within:ring-2 focus-within:ring-blue-600/20 focus-within:border-blue-600`}
         onClick={() => inputRef.current?.focus()}
       >
         {chosen.map((c, i) => {
@@ -88,7 +88,7 @@ export function ColorwayPicker({ value, onChange, colors, placeholder, size = 's
         />
       </div>
       {open && (matches.length > 0 || query.trim()) && (
-        <ul role="listbox" className="absolute z-30 mt-1 w-full max-h-60 overflow-auto bg-white border border-slate-200 rounded-md shadow-lg py-1">
+        <ul role="listbox" className="absolute z-30 mt-1 w-full max-h-60 overflow-auto bg-panel border border-slate-200 rounded-md shadow-lg py-1">
           {matches.map((c, i) => (
             <li
               key={c.Name}

@@ -36,7 +36,7 @@ export function ColorListView({ colors, currentUser, onUpdated }: ColorListViewP
   };
 
   return (
-    <div className="bg-white border border-slate-200 rounded-lg">
+    <div className="bg-panel border border-slate-200 rounded-lg">
       <div className="px-5 py-4 border-b border-slate-100">
         <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
           <Palette className="w-4 h-4" /> Color List <span className="text-xs font-normal text-slate-400">({colors.length})</span>
@@ -58,7 +58,7 @@ export function ColorListView({ colors, currentUser, onUpdated }: ColorListViewP
               rows={18}
               spellCheck={false}
               placeholder={'BLACK, #000000\nWHITE, #FFFFFF\nNAVY BLUE, #1F2A44\nMELANGE GREY'}
-              className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+              className="w-full px-3 py-2 text-sm font-mono bg-panel border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
             />
             {parsed.errors.length > 0 && (
               <div className="p-2.5 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded">{parsed.errors.slice(0, 5).join(' · ')}</div>
@@ -70,7 +70,7 @@ export function ColorListView({ colors, currentUser, onUpdated }: ColorListViewP
               type="button"
               onClick={save}
               disabled={saving || parsed.errors.length > 0}
-              className="px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-md cursor-pointer"
+              className="px-4 py-2 text-xs font-medium text-white bg-brand hover:bg-brand-strong shadow-brand disabled:opacity-50 rounded-md cursor-pointer"
             >
               {saving ? 'Saving…' : `Save ${parsed.colors.length} colors`}
             </button>

@@ -652,7 +652,11 @@ function fileContent_(fileId) {
 // ============================================================================
 
 function filterStyles_(styles, timeframe, refDateStr, plan) {
-  if (plan && plan !== 'ALL') styles = styles.filter(function (s) { return s.Monthly_Plan === plan; });
+  if (plan && plan !== 'ALL') {
+    var plans = {};
+    String(plan).split(',').forEach(function (p) { p = p.trim().toLowerCase(); if (p) plans[p] = true; });
+    styles = styles.filter(function (s) { return plans[String(s.Monthly_Plan || '').trim().toLowerCase()] === true; });
+  }
   if (!timeframe || timeframe === 'all') return styles;
   var ref = refDateStr && !isNaN(Date.parse(refDateStr)) ? new Date(refDateStr) : new Date();
   var y = ref.getUTCFullYear(), mo = ref.getUTCMonth(), day = ref.getUTCDate();
@@ -1173,12 +1177,12 @@ function setup() {
  *
  * 1. Open the Excel in Google Sheets, right-click each of the two tabs → Copy to → Existing spreadsheet → this portal sheet.
  * 2. Run importFromExcelTabs here. Only Style Nos that are not in the portal yet are added, so running it again is safe.
- * The year comes from the IMPORT_YEAR script property (default 2026; "ALL" for every year).
+ * The year comes from the IMPORT_YEAR script property (default ALL = every year; or a year like 2026).
  */
 function importFromExcelTabs() {
   var ss = spreadsheet_();
   var tz = ss.getSpreadsheetTimeZone ? ss.getSpreadsheetTimeZone() : Session.getScriptTimeZone();
-  var yearProp = String(PropertiesService.getScriptProperties().getProperty('IMPORT_YEAR') || '2026').trim().toUpperCase();
+  var yearProp = String(PropertiesService.getScriptProperties().getProperty('IMPORT_YEAR') || 'ALL').trim().toUpperCase();
   var year = yearProp === 'ALL' ? null : Number(yearProp);
   var tabs = [];
   ss.getSheets().forEach(function (sh) {

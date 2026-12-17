@@ -29,7 +29,7 @@ export function UsersAdminView({ users, currentUser, allowedDomains, onUpdated }
 
   if (!currentUser.Is_Admin) {
     return (
-      <div className="bg-white border border-slate-200 rounded-lg p-6 text-sm text-slate-600">
+      <div className="bg-panel border border-slate-200 rounded-lg p-6 text-sm text-slate-600">
         Only admins can manage users.
       </div>
     );
@@ -64,7 +64,7 @@ export function UsersAdminView({ users, currentUser, allowedDomains, onUpdated }
 
   return (
     <div className="space-y-4">
-      <div className="bg-white border border-slate-200 rounded-lg px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-panel border border-slate-200 rounded-lg px-5 py-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-slate-900">Users &amp; roles</h2>
           <p className="text-xs text-slate-500 mt-0.5">
@@ -74,7 +74,7 @@ export function UsersAdminView({ users, currentUser, allowedDomains, onUpdated }
         <button
           type="button"
           onClick={() => open(null)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-brand hover:bg-brand-strong shadow-brand rounded-lg cursor-pointer"
         >
           <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
           Add user
@@ -82,7 +82,7 @@ export function UsersAdminView({ users, currentUser, allowedDomains, onUpdated }
       </div>
 
       {editing && (
-        <form onSubmit={save} className="bg-white border border-blue-200 rounded-lg p-5 space-y-4">
+        <form onSubmit={save} className="bg-panel border border-blue-200 rounded-lg p-5 space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold text-slate-900">{isNew ? 'Add user' : `Edit ${editing.Name}`}</h3>
             <button type="button" onClick={() => setEditing(null)} className="p-1 text-slate-500 hover:text-slate-900" aria-label="Cancel">
@@ -108,7 +108,7 @@ export function UsersAdminView({ users, currentUser, allowedDomains, onUpdated }
             </label>
             <label className="space-y-1">
               <span className="font-medium text-slate-700">Role</span>
-              <select value={editing.Role} onChange={(e) => set('Role', e.target.value as UserRole)} className="w-full border border-slate-200 rounded-md px-2.5 py-1.5 bg-white">
+              <select value={editing.Role} onChange={(e) => set('Role', e.target.value as UserRole)} className="w-full border border-slate-200 rounded-md px-2.5 py-1.5 bg-panel">
                 {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
               </select>
               <span className="block text-[11px] text-slate-500">{ROLE_HELP[editing.Role]}</span>
@@ -119,7 +119,7 @@ export function UsersAdminView({ users, currentUser, allowedDomains, onUpdated }
                 value={editing.Department ?? ''}
                 disabled={editing.Role === 'Planner'}
                 onChange={(e) => set('Department', (e.target.value || null) as DepartmentName | null)}
-                className="w-full border border-slate-200 rounded-md px-2.5 py-1.5 bg-white disabled:bg-slate-50"
+                className="w-full border border-slate-200 rounded-md px-2.5 py-1.5 bg-panel disabled:bg-slate-50"
               >
                 <option value="">—</option>
                 {DEPARTMENTS.map((d) => <option key={d} value={d}>{d}</option>)}
@@ -141,14 +141,14 @@ export function UsersAdminView({ users, currentUser, allowedDomains, onUpdated }
           {error && <div role="alert" className="p-2.5 bg-red-50 border border-red-200 rounded-md text-xs text-red-700">{error}</div>}
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setEditing(null)} className="px-3 py-1.5 text-xs border border-slate-200 rounded-md cursor-pointer">Cancel</button>
-            <button type="submit" disabled={saving} className="px-3.5 py-1.5 text-xs font-medium text-white bg-slate-900 rounded-md cursor-pointer disabled:opacity-60">
+            <button type="submit" disabled={saving} className="px-3.5 py-1.5 text-xs font-medium text-white bg-brand hover:bg-brand-strong shadow-brand rounded-md cursor-pointer disabled:opacity-60">
               {saving ? 'Saving…' : 'Save user'}
             </button>
           </div>
         </form>
       )}
 
-      <div className="bg-white border border-slate-200 rounded-lg overflow-x-auto">
+      <div className="bg-panel border border-slate-200 rounded-lg overflow-x-auto">
         <table className="w-full text-xs">
           <thead className="bg-slate-50 text-slate-500 text-left">
             <tr>

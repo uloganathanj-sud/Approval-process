@@ -19,7 +19,7 @@ export function LoginScreen({ allowedDomains, devLogin, demoUsers, loading, erro
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-50 px-4">
-      <div className="w-full max-w-sm bg-white border border-slate-200 rounded-xl p-8 space-y-6 shadow-xs">
+      <div className="w-full max-w-sm bg-panel border border-slate-200 rounded-xl p-8 space-y-6 shadow-xs">
         <div className="space-y-1.5">
           <h1 className="text-xl font-bold tracking-tight text-slate-900 font-display">Approval Process</h1>
           <p className="text-sm text-slate-500">Techpack &amp; multi-department production approval portal.</p>
@@ -46,7 +46,7 @@ export function LoginScreen({ allowedDomains, devLogin, demoUsers, loading, erro
             <select
               value={devEmail}
               onChange={(e) => setDevEmail(e.target.value)}
-              className="w-full bg-white border border-slate-200 rounded-md px-2.5 py-1.5 text-xs"
+              className="w-full bg-panel border border-slate-200 rounded-md px-2.5 py-1.5 text-xs"
               aria-label="Developer login user"
             >
               {demoUsers.map((u) => (

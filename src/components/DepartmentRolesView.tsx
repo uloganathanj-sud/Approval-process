@@ -59,7 +59,7 @@ export function DepartmentRolesView({ roles, currentUser, onUpdated }: Departmen
   };
 
   return (
-    <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+    <section className="bg-panel border border-slate-200 rounded-lg overflow-hidden">
       <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-base font-semibold text-slate-900">Department Roles &amp; Notification Routing</h2>

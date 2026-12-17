@@ -267,9 +267,9 @@ export function StyleWorkspaceDrawer({
       aria-modal="true"
       aria-labelledby="workspace-drawer-title"
     >
-      <div className="bg-white w-full max-w-4xl h-full border-l border-slate-200 shadow-2xl flex flex-col overflow-hidden">
+      <div className="bg-panel w-full max-w-4xl h-full border-l border-slate-200 shadow-2xl flex flex-col overflow-hidden">
         {/* Drawer Header */}
-        <div className="px-6 py-4 border-b border-slate-200 flex items-start justify-between gap-4 bg-white">
+        <div className="px-6 py-4 border-b border-slate-200 flex items-start justify-between gap-4 bg-panel">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
               <span className="font-mono font-semibold text-slate-900 text-sm">{style.Style_ID}</span>
@@ -326,7 +326,7 @@ export function StyleWorkspaceDrawer({
           {/* Top Split: Garment Spec Visual & Designer Techpack Submission */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
             {/* CAD Spec Preview & Colorways */}
-            <div className="lg:col-span-5 bg-white border border-slate-200 rounded-lg p-4 flex flex-col justify-between">
+            <div className="lg:col-span-5 bg-panel border border-slate-200 rounded-lg p-4 flex flex-col justify-between">
               <div>
                 <div className="aspect-[4/3] bg-slate-50 border border-slate-200 rounded overflow-hidden mb-3 flex items-center justify-center">
                   {style.Preview_Image && !imageError ? (
@@ -387,7 +387,7 @@ export function StyleWorkspaceDrawer({
             </div>
 
             {/* Step 2 / Re-Techpack Submission Panel */}
-            <div className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-5">
+            <div className="lg:col-span-7 bg-panel border border-slate-200 rounded-lg p-5">
               <div className="flex items-start justify-between gap-4 mb-3">
                 <div>
                   <h3 className="text-sm font-semibold text-slate-900">
@@ -482,7 +482,7 @@ export function StyleWorkspaceDrawer({
                       value={techpackUrlInput}
                       onChange={(e) => setTechpackUrlInput(e.target.value)}
                       placeholder="https://... or upload a PDF spec sheet above"
-                      className="w-full px-3 py-1.5 text-xs font-mono bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                      className="w-full px-3 py-1.5 text-xs font-mono bg-panel border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                     />
                   </div>
 
@@ -499,7 +499,7 @@ export function StyleWorkspaceDrawer({
                           ? 'Describe how the department correction was resolved...'
                           : 'Notes for department reviewers...'
                       }
-                      className="w-full px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                      className="w-full px-3 py-1.5 text-xs bg-panel border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                     />
                   </div>
 
@@ -507,7 +507,7 @@ export function StyleWorkspaceDrawer({
                     <button
                       type="submit"
                       disabled={submittingTechpack || !canSubmitTechpack}
-                      className="px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-md cursor-pointer"
+                      className="px-4 py-2 text-xs font-medium text-white bg-brand hover:bg-brand-strong shadow-brand disabled:opacity-50 rounded-md cursor-pointer"
                     >
                       {submittingTechpack
                         ? 'Submitting...'
@@ -527,7 +527,7 @@ export function StyleWorkspaceDrawer({
               type="button"
               onClick={() => setActiveTab('pipeline')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-                activeTab === 'pipeline' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                activeTab === 'pipeline' ? 'bg-panel text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
@@ -537,7 +537,7 @@ export function StyleWorkspaceDrawer({
               type="button"
               onClick={() => setActiveTab('comments')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-                activeTab === 'comments' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                activeTab === 'comments' ? 'bg-panel text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
@@ -547,7 +547,7 @@ export function StyleWorkspaceDrawer({
               type="button"
               onClick={() => setActiveTab('audit')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-                activeTab === 'audit' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                activeTab === 'audit' ? 'bg-panel text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <History className="w-3.5 h-3.5" aria-hidden="true" />
@@ -557,7 +557,7 @@ export function StyleWorkspaceDrawer({
 
           {/* Tab 1: 8-Department Sequential Approval Pipeline */}
           {activeTab === 'pipeline' && (
-            <div className="bg-white border border-slate-200 rounded-lg divide-y divide-slate-100">
+            <div className="bg-panel border border-slate-200 rounded-lg divide-y divide-slate-100">
               {DEPARTMENTS.map((dept, index) => {
                 const status = style[`${dept}_Status` as keyof MasterStyleRecord] as DeptApprovalStatus;
                 const remarks = style[`${dept}_Remarks` as keyof MasterStyleRecord] as string;
@@ -648,7 +648,7 @@ export function StyleWorkspaceDrawer({
                                 value={decisionRemarks}
                                 onChange={(e) => setDecisionRemarks(e.target.value)}
                                 placeholder={`Enter ${dept} technical sign-off notes or detailed correction instructions...`}
-                                className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                                className="w-full px-3 py-2 text-xs bg-panel border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                               />
                             </div>
                             <div className="flex flex-wrap items-center justify-end gap-2.5">
@@ -656,7 +656,7 @@ export function StyleWorkspaceDrawer({
                                 type="button"
                                 disabled={submittingDecision}
                                 onClick={() => handleDeptDecision(dept, 'Correction Needed')}
-                                className="px-3.5 py-2 text-xs font-medium text-red-700 bg-white border border-red-300 hover:bg-red-50 rounded-md disabled:opacity-50 cursor-pointer"
+                                className="px-3.5 py-2 text-xs font-medium text-red-700 bg-panel border border-red-300 hover:bg-red-50 rounded-md disabled:opacity-50 cursor-pointer"
                               >
                                 Request Correction
                               </button>
@@ -664,14 +664,14 @@ export function StyleWorkspaceDrawer({
                                 type="button"
                                 disabled={submittingDecision}
                                 onClick={() => handleDeptDecision(dept, 'Approved')}
-                                className="px-4 py-2 text-xs font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-md disabled:opacity-50 cursor-pointer"
+                                className="px-4 py-2 text-xs font-medium text-white dark:text-slate-950 bg-emerald-700 hover:bg-emerald-800 rounded-md disabled:opacity-50 cursor-pointer"
                               >
                                 Approve {dept} Stage
                               </button>
                             </div>
                           </div>
                         ) : (
-                          <div className="flex flex-wrap items-center justify-between gap-3 text-xs bg-white border border-slate-200 rounded-md p-3">
+                          <div className="flex flex-wrap items-center justify-between gap-3 text-xs bg-panel border border-slate-200 rounded-md p-3">
                             <div className="flex items-center gap-2 text-slate-600">
                               <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
                               <span>
@@ -690,7 +690,7 @@ export function StyleWorkspaceDrawer({
 
           {/* Tab 2: Collaborative Comments & @Mentions */}
           {activeTab === 'comments' && (
-            <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-5">
+            <div className="bg-panel border border-slate-200 rounded-lg p-5 space-y-5">
               <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
                 {comments.length === 0 ? (
                   <p className="text-xs text-slate-500 py-4 text-center">
@@ -790,7 +790,7 @@ export function StyleWorkspaceDrawer({
                 )}
 
                 {mentionQuery !== null && mentionOptions.length > 0 && (
-                  <div className="absolute bottom-28 left-0 w-80 bg-white border border-slate-200 rounded-lg shadow-lg z-20 max-h-48 overflow-y-auto divide-y divide-slate-100">
+                  <div className="absolute bottom-28 left-0 w-80 bg-panel border border-slate-200 rounded-lg shadow-lg z-20 max-h-48 overflow-y-auto divide-y divide-slate-100">
                     {mentionOptions.slice(0, 8).map((opt) => (
                       <button
                         key={opt.handle}
@@ -808,7 +808,7 @@ export function StyleWorkspaceDrawer({
                 {pendingAttachments.length > 0 && (
                   <div className="flex flex-wrap gap-2 p-2.5 bg-slate-50 border border-slate-200 rounded-md">
                     {pendingAttachments.map((url, idx) => (
-                      <div key={url} className="relative w-20 h-16 rounded border border-slate-200 overflow-hidden bg-white">
+                      <div key={url} className="relative w-20 h-16 rounded border border-slate-200 overflow-hidden bg-panel">
                         <DriveImage
                           src={url}
                           alt={`Pending attachment ${idx + 1}`}
@@ -820,7 +820,7 @@ export function StyleWorkspaceDrawer({
                           onClick={() =>
                             setPendingAttachments((prev) => prev.filter((_, i) => i !== idx))
                           }
-                          className="absolute top-0.5 right-0.5 p-0.5 bg-slate-900/80 text-white rounded-full hover:bg-red-600 cursor-pointer"
+                          className="absolute top-0.5 right-0.5 p-0.5 bg-black/70 text-white rounded-full hover:bg-red-600 cursor-pointer"
                           aria-label="Remove attached image"
                         >
                           <X className="w-3 h-3" />
@@ -917,7 +917,7 @@ export function StyleWorkspaceDrawer({
                       }
                     }}
                     placeholder="Add production note, @Pattern @maya.chen, or Ctrl+V paste image..."
-                    className="flex-1 px-3 py-2 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 resize-none"
+                    className="flex-1 px-3 py-2 text-xs bg-panel border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 resize-none"
                   />
                   <button
                     type="submit"
@@ -926,7 +926,7 @@ export function StyleWorkspaceDrawer({
                       uploadingCommentImage ||
                       (!commentBody.trim() && pendingAttachments.length === 0)
                     }
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-md cursor-pointer shrink-0 h-9"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-brand hover:bg-brand-strong shadow-brand disabled:opacity-50 rounded-md cursor-pointer shrink-0 h-9"
                   >
                     <Send className="w-3.5 h-3.5" aria-hidden="true" />
                     Send
@@ -938,7 +938,7 @@ export function StyleWorkspaceDrawer({
 
           {/* Tab 3: Immutable Style Audit History */}
           {activeTab === 'audit' && (
-            <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+            <div className="bg-panel border border-slate-200 rounded-lg overflow-hidden">
               <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between text-xs text-slate-500">
                 <span>Chronological append-only audit log for {style.Style_ID}</span>
                 <span className="font-mono tabular-nums">{auditLogs.length} events</span>
@@ -977,13 +977,13 @@ export function StyleWorkspaceDrawer({
           aria-label="Comment image preview"
         >
           <div
-            className="relative max-w-4xl max-h-[90vh] bg-white rounded-lg overflow-hidden shadow-2xl"
+            className="relative max-w-4xl max-h-[90vh] bg-panel rounded-lg overflow-hidden shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <button
               type="button"
               onClick={() => setLightboxImage(null)}
-              className="absolute top-3 right-3 p-1.5 bg-slate-900/80 text-white rounded-full hover:bg-slate-900 cursor-pointer"
+              className="absolute top-3 right-3 p-1.5 bg-black/70 text-white rounded-full hover:bg-black cursor-pointer"
               aria-label="Close image preview"
             >
               <X className="w-4 h-4" />

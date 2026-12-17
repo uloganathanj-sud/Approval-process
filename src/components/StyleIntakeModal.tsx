@@ -94,7 +94,7 @@ export function StyleIntakeModal({ open, users, currentUser, colors, onClose, on
       aria-modal="true"
       aria-labelledby="intake-modal-title"
     >
-      <div className="bg-white border border-slate-200 rounded-lg w-full max-w-xl shadow-xl overflow-hidden">
+      <div className="bg-panel border border-slate-200 rounded-lg w-full max-w-xl shadow-xl overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
           <div>
             <h2 id="intake-modal-title" className="text-base font-semibold text-slate-900">
@@ -131,7 +131,7 @@ export function StyleIntakeModal({ open, users, currentUser, colors, onClose, on
                 value={styleId}
                 onChange={(e) => setStyleId(e.target.value)}
                 placeholder="e.g., OR51/137"
-                className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                className="w-full px-3 py-2 text-sm font-mono bg-panel border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               />
             </div>
             <div>
@@ -143,7 +143,7 @@ export function StyleIntakeModal({ open, users, currentUser, colors, onClose, on
                 value={sampleNo}
                 onChange={(e) => setSampleNo(e.target.value)}
                 placeholder="e.g., SAM381 (leave empty for NILL)"
-                className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                className="w-full px-3 py-2 text-sm font-mono bg-panel border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               />
             </div>
             <div className="sm:col-span-2">
@@ -155,7 +155,7 @@ export function StyleIntakeModal({ open, users, currentUser, colors, onClose, on
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="e.g., MENS COLLAR H/S"
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                className="w-full px-3 py-2 text-sm bg-panel border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               />
             </div>
             <div>
@@ -166,7 +166,7 @@ export function StyleIntakeModal({ open, users, currentUser, colors, onClose, on
                 value={assignedDesigner}
                 disabled={selfDesigner}
                 onChange={(e) => setAssignedDesigner(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                className="w-full px-3 py-2 text-sm bg-panel border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               >
                 {designers.length === 0 && <option value="">Add designers on the Users page first</option>}
                 {designers.map((d) => (
@@ -183,7 +183,7 @@ export function StyleIntakeModal({ open, users, currentUser, colors, onClose, on
               <select
                 value={productionType}
                 onChange={(e) => setProductionType(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                className="w-full px-3 py-2 text-sm bg-panel border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               >
                 <option value="">Not decided</option>
                 <option value="INHOUSE">INHOUSE</option>
@@ -197,7 +197,7 @@ export function StyleIntakeModal({ open, users, currentUser, colors, onClose, on
               <select
                 value={monthlyPlan}
                 onChange={(e) => setMonthlyPlan(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                className="w-full px-3 py-2 text-sm bg-panel border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               >
                 {monthOptions.map((m) => (
                   <option key={m} value={m}>
@@ -215,7 +215,7 @@ export function StyleIntakeModal({ open, users, currentUser, colors, onClose, on
                 value={targetDeadline}
                 onChange={(e) => setTargetDeadline(e.target.value)}
                 placeholder=""
-                className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                className="w-full px-3 py-2 text-sm font-mono bg-panel border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               />
             </div>
             <div>
@@ -227,7 +227,7 @@ export function StyleIntakeModal({ open, users, currentUser, colors, onClose, on
                 value={season}
                 onChange={(e) => setSeason(e.target.value)}
                 placeholder="e.g., SS27"
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                className="w-full px-3 py-2 text-sm bg-panel border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               />
             </div>
           </div>
@@ -252,7 +252,7 @@ export function StyleIntakeModal({ open, users, currentUser, colors, onClose, on
                   className={`p-2 text-left border rounded-md transition-colors cursor-pointer ${
                     previewImage === tpl.path
                       ? 'border-blue-600 bg-blue-50/40'
-                      : 'border-slate-200 hover:border-slate-300 bg-white'
+                      : 'border-slate-200 hover:border-slate-300 bg-panel'
                   }`}
                 >
                   <div className="aspect-[4/3] bg-slate-50 rounded overflow-hidden mb-1.5 border border-slate-100">
@@ -273,14 +273,14 @@ export function StyleIntakeModal({ open, users, currentUser, colors, onClose, on
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md cursor-pointer"
+              className="px-4 py-2 text-xs font-medium text-slate-700 bg-panel border border-slate-200 hover:bg-slate-50 rounded-md cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-md cursor-pointer"
+              className="px-4 py-2 text-xs font-medium text-white bg-brand hover:bg-brand-strong shadow-brand disabled:opacity-50 rounded-md cursor-pointer"
             >
               {submitting ? 'Creating Intake...' : 'Create Style Intake'}
             </button>

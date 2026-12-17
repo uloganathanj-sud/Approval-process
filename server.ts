@@ -368,7 +368,10 @@ app.put('/api/department-roles/:dept', wrap(async (req, res) => {
 // ---------------------------------------------------------------- Styles & analytics
 
 function filterStylesByTimeframe(styles: MasterStyleRecord[], timeframe: TimeframeFilter, refDateStr?: string, monthlyPlanFilter?: string): MasterStyleRecord[] {
-  if (monthlyPlanFilter && monthlyPlanFilter !== 'ALL') styles = styles.filter((s) => s.Monthly_Plan === monthlyPlanFilter);
+  if (monthlyPlanFilter && monthlyPlanFilter !== 'ALL') {
+    const plans = new Set(monthlyPlanFilter.split(',').map((p) => p.trim().toLowerCase()).filter(Boolean));
+    styles = styles.filter((s) => plans.has(String(s.Monthly_Plan || '').trim().toLowerCase()));
+  }
   if (timeframe === 'all') return styles;
   const refDate = refDateStr && !Number.isNaN(Date.parse(refDateStr)) ? new Date(refDateStr) : new Date();
   const refYear = refDate.getUTCFullYear();

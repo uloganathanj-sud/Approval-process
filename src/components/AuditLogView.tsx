@@ -26,7 +26,7 @@ export function AuditLogView({ logs, loading, onOpenStyle }: AuditLogViewProps) 
   });
 
   return (
-    <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+    <section className="bg-panel border border-slate-200 rounded-lg overflow-hidden">
       <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-base font-semibold text-slate-900">Immutable Audit History Log</h2>
@@ -43,7 +43,7 @@ export function AuditLogView({ logs, loading, onOpenStyle }: AuditLogViewProps) 
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search style, user, remarks..."
-              className="pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-md w-56 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+              className="pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-md w-56 focus:bg-panel focus:outline-none focus:ring-2 focus:ring-blue-600/20"
             />
           </div>
 
@@ -51,7 +51,7 @@ export function AuditLogView({ logs, loading, onOpenStyle }: AuditLogViewProps) 
             value={actionFilter}
             onChange={(e) => setActionFilter(e.target.value)}
             aria-label="Filter by audit action"
-            className="text-xs bg-white border border-slate-200 rounded-md px-2.5 py-1.5 text-slate-700"
+            className="text-xs bg-panel border border-slate-200 rounded-md px-2.5 py-1.5 text-slate-700"
           >
             <option value="ALL">All Actions</option>
             {actions.map((a) => (

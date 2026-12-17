@@ -83,7 +83,7 @@ export function DriveFilesView({
   };
 
   return (
-    <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+    <section className="bg-panel border border-slate-200 rounded-lg overflow-hidden">
       <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-base font-semibold text-slate-900">
@@ -104,7 +104,7 @@ export function DriveFilesView({
                 type="button"
                 onClick={loadFiles}
                 disabled={loading}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-panel border border-slate-200 hover:bg-slate-50 rounded-md cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
                 Refresh
@@ -220,7 +220,7 @@ export function DriveFilesView({
           aria-modal="true"
           aria-labelledby="drive-delete-title"
         >
-          <div className="bg-white border border-slate-200 rounded-lg max-w-md w-full p-5 shadow-xl space-y-4">
+          <div className="bg-panel border border-slate-200 rounded-lg max-w-md w-full p-5 shadow-xl space-y-4">
             <div className="flex items-start justify-between gap-3">
               <h3 id="drive-delete-title" className="text-sm font-semibold text-slate-900">
                 Delete file from Google Drive?
@@ -242,7 +242,7 @@ export function DriveFilesView({
               <button
                 type="button"
                 onClick={() => setConfirmDelete(null)}
-                className="px-3.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md cursor-pointer"
+                className="px-3.5 py-1.5 text-xs font-medium text-slate-700 bg-panel border border-slate-200 hover:bg-slate-50 rounded-md cursor-pointer"
               >
                 Cancel
               </button>
@@ -250,7 +250,7 @@ export function DriveFilesView({
                 type="button"
                 disabled={deleting}
                 onClick={handleConfirmedDelete}
-                className="px-3.5 py-1.5 text-xs font-medium text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 rounded-md cursor-pointer"
+                className="px-3.5 py-1.5 text-xs font-medium text-white dark:text-slate-950 bg-red-600 hover:bg-red-700 disabled:opacity-50 rounded-md cursor-pointer"
               >
                 {deleting ? 'Deleting...' : 'Confirm Delete'}
               </button>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   ClipboardList,
@@ -7,9 +7,11 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Moon,
   Palette,
   Plus,
   Shield,
+  Sun,
   Table2,
   UserCheck,
   Users,
@@ -26,7 +28,6 @@ import {
   type NotificationRecord,
   type OverallStatus,
   type SessionInfo,
-  type TimeframeFilter,
   type WorkspaceUser,
 } from './types/plm.ts';
 import { plmApi, setAuthRequiredHandler } from './lib/api.ts';
@@ -48,12 +49,46 @@ import { GoogleSignInButton } from './components/GoogleSignInButton.tsx';
 import { LoginScreen } from './components/LoginScreen.tsx';
 import { UsersAdminView } from './components/UsersAdminView.tsx';
 import { ColorListView } from './components/ColorListView.tsx';
+import { PeriodFilter } from './components/PeriodFilter.tsx';
+import { BrandMark } from './components/BrandMark.tsx';
+import { LogoLoader, LoaderOverlay } from './components/LogoLoader.tsx';
+import { BRAND_NAME } from './lib/brand.ts';
+import {
+  describePeriod,
+  isFiltered,
+  matchingPlans,
+  monthCounts,
+  planMatches,
+  selectedMonths,
+  yearsOf,
+  type PeriodState,
+} from './lib/period.ts';
+
+type Theme = 'dark' | 'light';
+
+function readTheme(): Theme {
+  try {
+    return window.localStorage.getItem('ap-theme') === 'light' ? 'light' : 'dark';
+  } catch {
+    return 'dark';
+  }
+}
 
 type ActiveSection = 'overview' | 'tracker' | 'queue' | 'audit' | 'roles' | 'drive' | 'users' | 'colors';
 
 export default function App() {
   const [section, setSection] = useState<ActiveSection>('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [theme, setTheme] = useState<Theme>(readTheme);
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    document.documentElement.style.colorScheme = theme;
+    try {
+      window.localStorage.setItem('ap-theme', theme);
+    } catch {
+      /* storage blocked: the theme just is not remembered */
+    }
+  }, [theme]);
 
   // User & Directory state
   // Session: identity comes from the server-verified Google sign-in (httpOnly cookie)
@@ -81,11 +116,17 @@ export default function App() {
 
   // Loading & Error state
   const [loading, setLoading] = useState(true);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  const analyticsRequest = useRef(0);
   const [globalError, setGlobalError] = useState<string | null>(null);
 
   // Analytics & Tracker Filters
-  const [timeframe, setTimeframe] = useState<TimeframeFilter>('all');
-  const [monthlyPlan, setMonthlyPlan] = useState<string>('ALL');
+  const [period, setPeriod] = useState<PeriodState>({ year: 'ALL', view: 'months', month: null, season: null });
+  const periodTouched = useRef(false);
+  const changePeriod = useCallback((next: PeriodState) => {
+    periodTouched.current = true;
+    setPeriod(next);
+  }, []);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<OverallStatus | 'ALL'>('ALL');
   const [deptFilter, setDeptFilter] = useState<DepartmentName | 'ALL'>('ALL');
@@ -203,40 +244,76 @@ export default function App() {
     setDriveConnected(false);
   }, []);
 
-  const loadWorkspaceData = useCallback(
-    async (tf: TimeframeFilter, plan: string, nScope: 'mine' | 'all') => {
-      setGlobalError(null);
-      try {
-        const [userRes, rolesRes, stylesRes, analyticsRes, auditRes, notifRes, colorsRes] = await Promise.all([
-          plmApi.getUsers(),
-          plmApi.getDepartmentRoles(),
-          plmApi.getStyles({ timeframe: tf, monthlyPlan: plan }),
-          plmApi.getAnalytics({ timeframe: tf, monthlyPlan: plan }),
-          plmApi.getAuditLogs(),
-          plmApi.getNotifications(nScope),
-          plmApi.getColors().catch(() => [] as ColorOption[]),
-        ]);
-        setCurrentUser(userRes.currentUser);
-        setUsers(userRes.users);
-        setDepartmentRoles(rolesRes);
-        setStyles(stylesRes);
-        setAnalytics(analyticsRes);
-        setAuditLogs(auditRes);
-        setNotifications(notifRes);
-        setColors(colorsRes);
-      } catch (err) {
-        setGlobalError(err instanceof Error ? err.message : 'Unable to load workspace data.');
-      } finally {
-        setLoading(false);
-      }
-    },
-    []
-  );
+  const loadWorkspaceData = useCallback(async (nScope: 'mine' | 'all') => {
+    setGlobalError(null);
+    try {
+      const [userRes, rolesRes, stylesRes, auditRes, notifRes, colorsRes] = await Promise.all([
+        plmApi.getUsers(),
+        plmApi.getDepartmentRoles(),
+        plmApi.getStyles({ timeframe: 'all' }),
+        plmApi.getAuditLogs(),
+        plmApi.getNotifications(nScope),
+        plmApi.getColors().catch(() => [] as ColorOption[]),
+      ]);
+      setCurrentUser(userRes.currentUser);
+      setUsers(userRes.users);
+      setDepartmentRoles(rolesRes);
+      setStyles(stylesRes);
+      setAuditLogs(auditRes);
+      setNotifications(notifRes);
+      setColors(colorsRes);
+    } catch (err) {
+      setGlobalError(err instanceof Error ? err.message : 'Unable to load workspace data.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  // Every Monthly_Plan value, the years in them, and the plans the period picks.
+  const allPlans = useMemo(() => styles.map((s) => s.Monthly_Plan || ''), [styles]);
+  const years = useMemo(() => yearsOf(allPlans), [allPlans]);
+  const planParam = useMemo(() => {
+    if (!isFiltered(period)) return 'ALL';
+    const plans = matchingPlans(allPlans, period);
+    return plans.length ? plans.join(',') : '__none__';
+  }, [allPlans, period]);
+
+  // Start on the current year once the styles are in (unless the user already picked).
+  useEffect(() => {
+    if (periodTouched.current || !years.length) return;
+    const thisYear = String(new Date().getFullYear());
+    const start = years.includes(thisYear) ? thisYear : years[years.length - 1];
+    periodTouched.current = true;
+    setPeriod((p) => ({ ...p, year: start }));
+  }, [years]);
+
+  const loadAnalytics = useCallback(async (plan: string) => {
+    const id = ++analyticsRequest.current;
+    setAnalyticsLoading(true);
+    try {
+      const res = await plmApi.getAnalytics({ timeframe: 'all', monthlyPlan: plan });
+      if (id === analyticsRequest.current) setAnalytics(res);
+    } catch (err) {
+      if (id === analyticsRequest.current)
+        setGlobalError(err instanceof Error ? err.message : 'Unable to load the dashboard.');
+    } finally {
+      if (id === analyticsRequest.current) setAnalyticsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (!signedIn) return;
-    loadWorkspaceData(timeframe, monthlyPlan, notifScope);
-  }, [signedIn, loadWorkspaceData, timeframe, monthlyPlan, notifScope]);
+    loadWorkspaceData(notifScope);
+  }, [signedIn, loadWorkspaceData, notifScope]);
+
+  useEffect(() => {
+    if (!signedIn || loading) return;
+    loadAnalytics(planParam);
+  }, [signedIn, loading, loadAnalytics, planParam]);
+
+  const refreshAll = useCallback(async () => {
+    await Promise.all([loadWorkspaceData(notifScope), loadAnalytics(planParam)]);
+  }, [loadWorkspaceData, loadAnalytics, notifScope, planParam]);
 
   const handleOpenStyle = (styleId: string) => {
     setSelectedStyleId(styleId);
@@ -249,7 +326,7 @@ export default function App() {
   };
 
   const handleStyleUpdated = async () => {
-    await loadWorkspaceData(timeframe, monthlyPlan, notifScope);
+    await refreshAll();
   };
 
   const handleDrillDownStatus = (status: OverallStatus | 'ALL') => {
@@ -267,8 +344,13 @@ export default function App() {
   };
 
   // Action Queue tailored to current persona
+  const periodStyles = useMemo(
+    () => (isFiltered(period) ? styles.filter((s) => planMatches(s.Monthly_Plan || '', period)) : styles),
+    [styles, period]
+  );
+
   const actionQueueStyles = useMemo(() => {
-    return styles.filter((s) => {
+    return periodStyles.filter((s) => {
       if (currentUser.Role === 'Designer') {
         return (
           s.Assigned_Designer.toLowerCase() === currentUser.Email.toLowerCase() &&
@@ -283,18 +365,18 @@ export default function App() {
       }
       return s.Overall_Status === 'Pending Approval' || s.Overall_Status === 'Correction Needed';
     });
-  }, [styles, currentUser]);
+  }, [periodStyles, currentUser]);
 
-  const availableMonths = useMemo(() => {
-    const set = new Set<string>();
-    const now = new Date();
-    for (let i = -1; i <= 2; i++) {
-      const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
-      set.add(d.toLocaleString('en-US', { month: 'long', year: 'numeric' }));
-    }
-    styles.forEach((s) => set.add(s.Monthly_Plan));
-    return Array.from(set).sort((a, b) => Date.parse(`1 ${a}`) - Date.parse(`1 ${b}`));
-  }, [styles]);
+  const yearMonthCounts = useMemo(() => monthCounts(allPlans, period.year), [allPlans, period.year]);
+  const pickMonthFromChart = (m: number) => {
+    // Clicking a bar picks that month (inside the open season when the month belongs to it).
+    const inSeason = period.view === 'seasons' && period.season !== null && selectedMonths({ ...period, month: null })?.includes(m);
+    changePeriod(
+      inSeason
+        ? { ...period, month: period.month === m ? null : m }
+        : { ...period, view: 'months', season: null, month: period.month === m && period.view === 'months' ? null : m }
+    );
+  };
 
   const canAddStyle = currentUser.Role === 'Planner' || currentUser.Role === 'Designer' || Boolean(currentUser.Is_Admin);
 
@@ -310,7 +392,7 @@ export default function App() {
 
   const navItems: Array<{ id: ActiveSection; label: string; icon: typeof LayoutDashboard; count?: number }> = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-    { id: 'tracker', label: 'Style Tracker', icon: Table2, count: styles.length },
+    { id: 'tracker', label: 'Style Tracker', icon: Table2, count: periodStyles.length },
     { id: 'queue', label: 'Action Queue', icon: ClipboardList, count: actionQueueStyles.length },
     { id: 'audit', label: 'Audit Log', icon: History },
     ...(IS_GAS ? [] : [{ id: 'drive' as ActiveSection, label: 'Google Drive', icon: FolderOpen }]),
@@ -321,19 +403,39 @@ export default function App() {
 
   const activeSectionLabel = navItems.find((n) => n.id === section)?.label ?? 'Overview';
 
+  const themeToggle = (
+    <button
+      type="button"
+      onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+      aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-slate-200 text-slate-700 hover:text-slate-900 hover:border-blue-500 bg-panel transition-colors cursor-pointer whitespace-nowrap"
+    >
+      {theme === 'dark' ? <Sun className="w-3.5 h-3.5" aria-hidden="true" /> : <Moon className="w-3.5 h-3.5" aria-hidden="true" />}
+      {theme === 'dark' ? 'Light' : 'Dark'}
+    </button>
+  );
+
   if (!signedIn && IS_GAS) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-6">
-        <div className="max-w-md w-full bg-white border border-slate-200 rounded-xl p-8 text-center space-y-3">
-          <h1 className="text-xl font-bold text-slate-900 font-display">Approval Process</h1>
-          <p className="text-sm text-slate-600">
-            {!session && !authError
-              ? 'Loading…'
-              : authError ||
-                `Please open this portal while signed in to your ${
-                  (session?.allowedDomains ?? []).map((d) => '@' + d).join(' / ') || 'company'
-                } Google account.`}
-          </p>
+      <div className="min-h-screen flex items-center justify-center p-6">
+        <div className="app-backdrop" aria-hidden="true" />
+        <div className="relative max-w-md w-full bg-panel border border-slate-200 rounded-2xl p-8 text-center space-y-4 card-edge">
+          {!session && !authError ? (
+            <LogoLoader label="Opening the portal…" />
+          ) : (
+            <>
+              <div className="flex justify-center">
+                <BrandMark size={52} />
+              </div>
+              <h1 className="text-xl font-bold text-slate-900">{BRAND_NAME}</h1>
+              <p className="text-sm text-slate-600">
+                {authError ||
+                  `Please open this portal while signed in to your ${
+                    (session?.allowedDomains ?? []).map((d) => '@' + d).join(' / ') || 'company'
+                  } Google account.`}
+              </p>
+            </>
+          )}
         </div>
       </div>
     );
@@ -341,7 +443,12 @@ export default function App() {
 
   if (!signedIn) {
     if (!session && !authError) {
-      return <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">Loading…</div>;
+      return (
+        <div className="min-h-screen grid place-items-center">
+          <div className="app-backdrop" aria-hidden="true" />
+          <LogoLoader label="Opening the portal…" />
+        </div>
+      );
     }
     return (
       <LoginScreen
@@ -356,172 +463,162 @@ export default function App() {
     );
   }
 
-  return (
-    <div className="min-h-screen flex bg-slate-50 text-slate-900">
-      {/* Desktop Left Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col w-64 shrink-0 bg-white border-r border-slate-200 justify-between">
-        <div>
-          <div className="h-16 px-5 border-b border-slate-200 flex items-center">
-            <span className="text-lg font-bold tracking-tight text-slate-900 font-display whitespace-nowrap">
-              Approval Process
+  const renderNav = (onPick?: () => void) => (
+    <nav className="px-3 py-2 space-y-1" aria-label="Workspace sections">
+      {navItems.map((item) => {
+        const Icon = item.icon;
+        const isActive = section === item.id;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            aria-current={isActive ? 'page' : undefined}
+            onClick={() => {
+              setSection(item.id);
+              onPick?.();
+            }}
+            className={`sidebar-link ${isActive ? 'active' : ''} w-full flex items-center justify-between px-3 py-2.5 text-sm font-medium rounded-lg transition-colors cursor-pointer`}
+          >
+            <span className="inline-flex items-center gap-2.5 whitespace-nowrap">
+              <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+              {item.label}
             </span>
-          </div>
-
-          <nav className="p-3 space-y-1" aria-label="Workspace sections">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = section === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setSection(item.id)}
-                  className={`w-full flex items-center justify-between px-3 py-2 text-sm font-medium rounded-md transition-colors cursor-pointer ${
-                    isActive
-                      ? 'bg-slate-900 text-white'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                  }`}
-                >
-                  <span className="inline-flex items-center gap-2.5 whitespace-nowrap">
-                    <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    {item.label}
-                  </span>
-                  {typeof item.count === 'number' && (
-                    <span
-                      className={`font-mono text-xs tabular-nums ${
-                        isActive ? 'text-slate-300' : 'text-slate-400'
-                      }`}
-                    >
-                      {item.count}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-
-            <button
-              type="button"
-              onClick={() => setNotificationsOpen(true)}
-              className="w-full flex items-center justify-between px-3 py-2 text-sm font-medium rounded-md text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors cursor-pointer"
-            >
-              <span className="inline-flex items-center gap-2.5 whitespace-nowrap">
-                <Bell className="w-4 h-4 shrink-0" aria-hidden="true" />
-                Alerts &amp; Inbox
+            {typeof item.count === 'number' && (
+              <span
+                className={`font-mono text-[11px] tabular-nums px-1.5 rounded ${
+                  isActive ? 'bg-brand text-white' : 'bg-white/5'
+                }`}
+              >
+                {item.count.toLocaleString()}
               </span>
-              {unreadCount > 0 && (
-                <span className="font-mono text-xs tabular-nums font-semibold text-blue-700">
-                  {unreadCount} new
-                </span>
-              )}
-            </button>
-          </nav>
-        </div>
+            )}
+          </button>
+        );
+      })}
+      <button
+        type="button"
+        onClick={() => {
+          setNotificationsOpen(true);
+          onPick?.();
+        }}
+        className="sidebar-link w-full flex items-center justify-between px-3 py-2.5 text-sm font-medium rounded-lg transition-colors cursor-pointer"
+      >
+        <span className="inline-flex items-center gap-2.5 whitespace-nowrap">
+          <Bell className="w-4 h-4 shrink-0" aria-hidden="true" />
+          Alerts &amp; Inbox
+        </span>
+        {unreadCount > 0 && (
+          <span className="font-mono text-[11px] tabular-nums px-1.5 rounded bg-brand text-white">{unreadCount}</span>
+        )}
+      </button>
+    </nav>
+  );
 
-        {/* Signed-in user */}
-        <div className="p-4 border-t border-slate-200 bg-slate-50/70 space-y-2.5">
-          <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
-            <UserCheck className="w-3.5 h-3.5 text-blue-600 shrink-0" aria-hidden="true" />
-            <span className="truncate">{currentUser.Name}</span>
-          </div>
-          <div className="text-[11px] text-slate-500 leading-snug">
-            <div>
-              {currentUser.Role}
-              {currentUser.Department ? ` · ${currentUser.Department}` : ''}
-            </div>
-            <div className="font-mono truncate">{currentUser.Email}</div>
-          </div>
+  const sidebarUser = (
+    <div className="m-3 p-3 rounded-xl border border-white/10 bg-white/[0.03] space-y-1.5">
+      <div className="flex items-center gap-2 text-xs font-semibold text-white">
+        <UserCheck className="w-3.5 h-3.5 text-[var(--t-brand)] shrink-0" aria-hidden="true" />
+        <span className="truncate">{currentUser.Name}</span>
+      </div>
+      <div className="text-[11px] leading-snug">
+        {currentUser.Role}
+        {currentUser.Is_Admin ? ' · Admin' : ''}
+        {currentUser.Department ? ` · ${currentUser.Department}` : ''}
+      </div>
+      <div className="text-[11px] font-mono truncate opacity-80">{currentUser.Email}</div>
+      {!IS_GAS && (
+        <button
+          type="button"
+          onClick={handleSignOut}
+          className="inline-flex items-center gap-1.5 text-xs font-medium hover:text-white cursor-pointer pt-1"
+        >
+          <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+          Sign out
+        </button>
+      )}
+    </div>
+  );
 
-          {!IS_GAS && (
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-              Sign out
-            </button>
-          )}
+  const sidebarBrand = (
+    <div className="flex items-center gap-3">
+      <BrandMark size={36} />
+      <div className="leading-tight">
+        <div className="text-[15px] font-bold text-white font-display whitespace-nowrap">{BRAND_NAME}</div>
+        <div className="text-[10px] uppercase tracking-[0.18em]">Techpack control</div>
+      </div>
+    </div>
+  );
+
+  const showPeriod = section === 'overview' || section === 'tracker' || section === 'queue';
+
+  const trackerTable = (rows: MasterStyleRecord[], queue = false) => (
+    <div className="relative">
+      <LoaderOverlay show={loading} label="Loading styles…" />
+      <MasterStyleTable
+        styles={rows}
+        loading={false}
+        searchQuery={searchQuery}
+        statusFilter={queue ? 'ALL' : statusFilter}
+        deptFilter={queue ? 'ALL' : deptFilter}
+        seasonFilter={queue ? 'ALL' : seasonFilter}
+        onlyBreached={queue ? false : onlyBreached}
+        onSearchChange={setSearchQuery}
+        onStatusFilterChange={setStatusFilter}
+        onDeptFilterChange={setDeptFilter}
+        onSeasonFilterChange={setSeasonFilter}
+        onOnlyBreachedChange={setOnlyBreached}
+        onOpenStyle={handleOpenStyle}
+        onOpenIntake={() => setIntakeModalOpen(true)}
+        canCreateIntake={canAddStyle}
+      />
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen flex text-slate-900">
+      <div className="app-backdrop" aria-hidden="true" />
+
+      {/* Desktop sidebar */}
+      <aside className="sidebar hidden lg:flex lg:flex-col w-64 shrink-0 justify-between sticky top-0 h-screen z-10">
+        <div className="overflow-y-auto">
+          <div className="h-16 px-5 flex items-center border-b border-white/10">{sidebarBrand}</div>
+          {renderNav()}
         </div>
+        {sidebarUser}
       </aside>
 
-      {/* Mobile Sidebar Drawer */}
+      {/* Mobile sidebar drawer */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex bg-slate-950/40">
-          <div className="w-72 bg-white h-full flex flex-col justify-between border-r border-slate-200">
-            <div>
-              <div className="h-16 px-5 border-b border-slate-200 flex items-center justify-between">
-                <span className="text-lg font-bold tracking-tight text-slate-900 font-display">
-                  Approval Process
-                </span>
+        <div className="fixed inset-0 z-50 lg:hidden flex bg-slate-950/60">
+          <div className="sidebar w-72 h-full flex flex-col justify-between">
+            <div className="overflow-y-auto">
+              <div className="h-16 px-5 flex items-center justify-between border-b border-white/10">
+                {sidebarBrand}
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="p-1.5 text-slate-500"
+                  className="p-1.5 hover:text-white"
                   aria-label="Close navigation menu"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
-              <nav className="p-3 space-y-1">
-                {navItems.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        setSection(item.id);
-                        setMobileMenuOpen(false);
-                      }}
-                      className={`w-full flex items-center justify-between px-3 py-2 text-sm font-medium rounded-md ${
-                        section === item.id ? 'bg-slate-900 text-white' : 'text-slate-700'
-                      }`}
-                    >
-                      <span className="inline-flex items-center gap-2.5">
-                        <Icon className="w-4 h-4" />
-                        {item.label}
-                      </span>
-                      {typeof item.count === 'number' && (
-                        <span className="font-mono text-xs tabular-nums">{item.count}</span>
-                      )}
-                    </button>
-                  );
-                })}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNotificationsOpen(true);
-                    setMobileMenuOpen(false);
-                  }}
-                  className="w-full flex items-center justify-between px-3 py-2 text-sm font-medium rounded-md text-slate-700"
-                >
-                  <span className="inline-flex items-center gap-2.5">
-                    <Bell className="w-4 h-4" />
-                    Alerts &amp; Inbox
-                  </span>
-                  {unreadCount > 0 && <span className="font-mono text-xs text-blue-700">{unreadCount}</span>}
-                </button>
-              </nav>
+              {renderNav(() => setMobileMenuOpen(false))}
             </div>
-            <div className="p-4 border-t border-slate-200 bg-slate-50 space-y-2">
-              <div className="text-xs font-semibold text-slate-900">{currentUser.Name}</div>
-              <div className="text-[11px] text-slate-500 font-mono truncate">{currentUser.Email}</div>
-              {!IS_GAS && (
-                <button type="button" onClick={handleSignOut} className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
-                  <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-                  Sign out
-                </button>
-              )}
-            </div>
+            {sidebarUser}
           </div>
+          <button
+            type="button"
+            className="flex-1"
+            aria-label="Close navigation menu"
+            onClick={() => setMobileMenuOpen(false)}
+          />
         </div>
       )}
 
-      {/* Main Content Area */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        {/* Strict 3-Zone Top Bar Contract */}
-        <header className="h-16 px-6 bg-white border-b border-slate-200 flex items-center justify-between gap-8 sticky top-0 z-30">
-          {/* Zone 1: Single-line workspace context */}
+      {/* Main column */}
+      <div className="relative z-[1] flex-1 min-w-0 flex flex-col">
+        <header className="h-16 px-4 sm:px-6 bg-panel/80 backdrop-blur border-b border-slate-200 flex items-center justify-between gap-4 sticky top-0 z-30">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -531,247 +628,125 @@ export default function App() {
             >
               <Menu className="w-5 h-5" />
             </button>
-            <span className="text-base font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 font-display">
-              {activeSectionLabel}
-            </span>
+            <div className="min-w-0">
+              <div className="text-base font-bold tracking-tight text-slate-900 whitespace-nowrap font-display">
+                {activeSectionLabel}
+              </div>
+              <div className="hidden sm:block text-[11px] text-slate-500 truncate">
+                {showPeriod ? describePeriod(period) : `${currentUser.Name} · ${currentUser.Title || currentUser.Role}`}
+              </div>
+            </div>
           </div>
 
-          {/* Zone 2: 4-5 single-line text nav links */}
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
-            <button
-              type="button"
-              onClick={() => setSection('overview')}
-              className={`hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer pb-0.5 ${
-                section === 'overview' ? 'text-slate-900 border-b-2 border-slate-900' : ''
-              }`}
-            >
-              Overview
-            </button>
-            <button
-              type="button"
-              onClick={() => setSection('tracker')}
-              className={`hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer pb-0.5 ${
-                section === 'tracker' ? 'text-slate-900 border-b-2 border-slate-900' : ''
-              }`}
-            >
-              Tracker
-            </button>
-            <button
-              type="button"
-              onClick={() => setSection('queue')}
-              className={`hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer pb-0.5 ${
-                section === 'queue' ? 'text-slate-900 border-b-2 border-slate-900' : ''
-              }`}
-            >
-              Action Queue
-            </button>
-            <button
-              type="button"
-              onClick={() => setSection('audit')}
-              className={`hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer pb-0.5 ${
-                section === 'audit' ? 'text-slate-900 border-b-2 border-slate-900' : ''
-              }`}
-            >
-              Audit Log
-            </button>
-            {!IS_GAS && (
+          <div className="flex items-center gap-2 shrink-0">
+            {actionQueueStyles.length > 0 && (
               <button
                 type="button"
-                onClick={() => setSection('drive')}
-                className={`hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer pb-0.5 ${
-                  section === 'drive' ? 'text-slate-900 border-b-2 border-slate-900' : ''
-                }`}
+                onClick={() => setSection('queue')}
+                className="hidden md:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg text-blue-700 hover:text-blue-900 cursor-pointer whitespace-nowrap"
               >
-                Google Drive
+                {actionQueueStyles.length.toLocaleString()} awaiting you
               </button>
             )}
-          </nav>
-
-          {/* Zone 3: 1 Primary Action */}
-          <div className="flex items-center shrink-0">
-            {canAddStyle ? (
+            <button
+              type="button"
+              onClick={() => setNotificationsOpen(true)}
+              aria-label={`Inbox, ${unreadCount} unread`}
+              className="relative inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 bg-panel text-slate-700 hover:border-blue-500 cursor-pointer"
+            >
+              <Bell className="w-4 h-4" aria-hidden="true" />
+              {unreadCount > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-brand text-white text-[10px] font-bold grid place-items-center">
+                  {unreadCount}
+                </span>
+              )}
+            </button>
+            {themeToggle}
+            {canAddStyle && (
               <button
                 type="button"
                 onClick={() => setIntakeModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-brand hover:bg-brand-strong shadow-brand rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                 Add Style
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setNotificationsOpen(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Bell className="w-3.5 h-3.5" aria-hidden="true" />
-                Alerts ({unreadCount})
               </button>
             )}
           </div>
         </header>
 
-        {/* Main Viewport */}
-        <main className="flex-1 p-6 max-w-[1400px] w-full mx-auto space-y-6">
+        <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto space-y-5">
           {globalError && (
             <div className="p-4 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700 flex items-center justify-between">
               <span>{globalError}</span>
-              <button
-                type="button"
-                onClick={() => loadWorkspaceData(timeframe, monthlyPlan, notifScope)}
-                className="text-xs font-semibold underline cursor-pointer"
-              >
+              <button type="button" onClick={refreshAll} className="text-xs font-semibold underline cursor-pointer">
                 Retry
               </button>
             </div>
           )}
 
-          {/* Contextual Role Banner (Subtle hairline bar showing current permissions & pending alerts) */}
-          <div className="bg-white border border-slate-200 rounded-lg px-5 py-3 flex flex-wrap items-center justify-between gap-4 text-xs">
-            <div className="flex flex-wrap items-center gap-2 text-slate-600">
+          {(currentUser.Listed === false || (!IS_GAS && !driveConnected)) && (
+            <div className="bg-panel border border-slate-200 rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
               <span>
-                Signed in as <strong className="text-slate-900">{currentUser.Name}</strong>
+                {currentUser.Listed === false
+                  ? 'You are not in the Users list yet — ask an admin for a role. You can still view the tracker.'
+                  : 'Connect Google Drive to upload techpacks and images.'}
               </span>
-              <span className="text-slate-300" aria-hidden="true">·</span>
-              <span>{currentUser.Title}</span>
-              <span className="text-slate-300" aria-hidden="true">·</span>
-              <span className="text-slate-700">
-                {currentUser.Role === 'Planner' && 'Can create style intakes & configure SLA routing'}
-                {currentUser.Role === 'Designer' && 'Can enter colorways & submit V1 / revised Techpacks'}
-                {currentUser.Role === 'Department Head' &&
-                  `Exclusive sign-off authority for ${currentUser.Department}`}
-                {currentUser.Role === 'Team Member' && 'View-only tracker access & @mention collaboration'}
-                {currentUser.Listed === false && ' (not in the Users list — ask an admin for a role)'}
-              </span>
+              {!IS_GAS && !driveConnected && (
+                <GoogleSignInButton onClick={handleDriveSignIn} loading={driveAuthLoading} label="Connect Google Drive" />
+              )}
             </div>
+          )}
 
-            <div className="flex flex-wrap items-center gap-4 shrink-0">
-              {IS_GAS ? null : driveConnected && driveUser ? (
-                <button
-                  type="button"
-                  onClick={() => setSection('drive')}
-                  className="font-medium text-emerald-700 hover:text-emerald-900 cursor-pointer"
-                >
-                  Drive Connected ({driveUser.email})
-                </button>
-              ) : (
-                <GoogleSignInButton
-                  onClick={handleDriveSignIn}
-                  loading={driveAuthLoading}
-                  label="Connect Google Drive"
-                />
-              )}
-              {actionQueueStyles.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setSection('queue')}
-                  className="font-medium text-blue-700 hover:text-blue-900 cursor-pointer"
-                >
-                  {actionQueueStyles.length} style{actionQueueStyles.length === 1 ? '' : 's'} awaiting your action
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setNotificationsOpen(true)}
-                className="font-medium text-slate-700 hover:text-slate-900 cursor-pointer"
-              >
-                Inbox ({unreadCount} unread)
-              </button>
+          {showPeriod && (
+            <div className="relative">
+              <PeriodFilter
+                period={period}
+                years={years}
+                plans={allPlans}
+                shownCount={periodStyles.length}
+                onChange={changePeriod}
+              />
             </div>
-          </div>
+          )}
 
           {section === 'overview' && (
-            <div className="space-y-6">
+            <div className="space-y-5">
               <AnalyticsDashboard
                 analytics={analytics}
-                loading={loading}
-                timeframe={timeframe}
-                monthlyPlan={monthlyPlan}
-                availableMonths={availableMonths}
-                onTimeframeChange={setTimeframe}
-                onMonthlyPlanChange={setMonthlyPlan}
+                loading={loading || (!analytics && analyticsLoading)}
+                refreshing={analyticsLoading && Boolean(analytics)}
+                monthCounts={yearMonthCounts}
+                pickedMonths={isFiltered(period) ? selectedMonths(period) : null}
+                sparkLabel={period.year === 'ALL' ? 'all years' : period.year}
+                onPickMonth={pickMonthFromChart}
                 onDrillDownStatus={handleDrillDownStatus}
                 onDrillDownDepartment={handleDrillDownDepartment}
                 onOpenStyle={handleOpenStyle}
               />
-
-              <MasterStyleTable
-                styles={styles}
-                loading={loading}
-                searchQuery={searchQuery}
-                statusFilter={statusFilter}
-                deptFilter={deptFilter}
-                seasonFilter={seasonFilter}
-                onlyBreached={onlyBreached}
-                onSearchChange={setSearchQuery}
-                onStatusFilterChange={setStatusFilter}
-                onDeptFilterChange={setDeptFilter}
-                onSeasonFilterChange={setSeasonFilter}
-                onOnlyBreachedChange={setOnlyBreached}
-                onOpenStyle={handleOpenStyle}
-                onOpenIntake={() => setIntakeModalOpen(true)}
-                canCreateIntake={canAddStyle}
-              />
+              {trackerTable(periodStyles)}
             </div>
           )}
 
-          {section === 'tracker' && (
-            <MasterStyleTable
-              styles={styles}
-              loading={loading}
-              searchQuery={searchQuery}
-              statusFilter={statusFilter}
-              deptFilter={deptFilter}
-              seasonFilter={seasonFilter}
-              onlyBreached={onlyBreached}
-              onSearchChange={setSearchQuery}
-              onStatusFilterChange={setStatusFilter}
-              onDeptFilterChange={setDeptFilter}
-              onSeasonFilterChange={setSeasonFilter}
-              onOnlyBreachedChange={setOnlyBreached}
-              onOpenStyle={handleOpenStyle}
-              onOpenIntake={() => setIntakeModalOpen(true)}
-              canCreateIntake={canAddStyle}
-            />
-          )}
+          {section === 'tracker' && trackerTable(periodStyles)}
 
           {section === 'queue' && (
             <div className="space-y-4">
-              <div className="bg-white border border-slate-200 rounded-lg px-5 py-4">
-                <h2 className="text-base font-semibold text-slate-900">
+              <div className="bg-panel border border-slate-200 rounded-xl px-5 py-4 card-edge">
+                <h2 className="text-base font-bold text-slate-900">
                   My Action Queue ({currentUser.Role}
                   {currentUser.Department ? ` · ${currentUser.Department}` : ''})
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Styles directly awaiting Techpack submission, revision, or department sign-off by {currentUser.Name}.
+                  Styles waiting for {currentUser.Name}: techpack submission, revision, or your department&apos;s sign-off.
                 </p>
               </div>
-              <MasterStyleTable
-                styles={actionQueueStyles}
-                loading={loading}
-                searchQuery={searchQuery}
-                statusFilter="ALL"
-                deptFilter="ALL"
-                seasonFilter="ALL"
-                onlyBreached={false}
-                onSearchChange={setSearchQuery}
-                onStatusFilterChange={setStatusFilter}
-                onDeptFilterChange={setDeptFilter}
-                onSeasonFilterChange={setSeasonFilter}
-                onOnlyBreachedChange={setOnlyBreached}
-                onOpenStyle={handleOpenStyle}
-                onOpenIntake={() => setIntakeModalOpen(true)}
-                canCreateIntake={canAddStyle}
-              />
+              {trackerTable(actionQueueStyles, true)}
             </div>
           )}
 
           {section === 'audit' && (
-            <AuditLogView
-              logs={auditLogs}
-              loading={loading}
-              onOpenStyle={handleOpenStyle}
-            />
+            <AuditLogView logs={auditLogs} loading={loading} onOpenStyle={handleOpenStyle} />
           )}
 
           {section === 'drive' && !IS_GAS && (
@@ -814,7 +789,7 @@ export default function App() {
         colors={colors}
         onClose={() => setIntakeModalOpen(false)}
         onCreated={async (created) => {
-          await loadWorkspaceData(timeframe, monthlyPlan, notifScope);
+          await refreshAll();
           handleOpenStyle(created.Style_ID);
         }}
       />

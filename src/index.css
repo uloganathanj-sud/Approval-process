@@ -1,16 +1,181 @@
 @import "tailwindcss";
 
-@theme {
-  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+/* Dark mode follows the .dark class on <html> (set by the theme toggle). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Navy & orange theme, light and dark.
+ * Components use ordinary Tailwind colour names; they are pointed at the variables below,
+ * so one class (".dark" on <html>) switches the whole portal:
+ *   slate  = the navy scale (text, borders, surfaces), reversed in dark mode
+ *   blue   = the orange accent
+ *   panel  = card / surface colour
+ *   brand  = primary buttons
+ */
+@theme inline {
+  --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-panel: var(--t-panel);
+  --color-brand: var(--t-brand);
+  --color-brand-strong: var(--t-brand-strong);
+  --color-on-brand: #ffffff;
+
+  --color-slate-50: var(--t-s50);
+  --color-slate-100: var(--t-s100);
+  --color-slate-200: var(--t-s200);
+  --color-slate-300: var(--t-s300);
+  --color-slate-400: var(--t-s400);
+  --color-slate-500: var(--t-s500);
+  --color-slate-600: var(--t-s600);
+  --color-slate-700: var(--t-s700);
+  --color-slate-800: var(--t-s800);
+  --color-slate-900: var(--t-s900);
+  --color-slate-950: #030814;
+
+  --color-blue-50: var(--t-o50);
+  --color-blue-200: var(--t-o200);
+  --color-blue-500: var(--t-o500);
+  --color-blue-600: var(--t-o600);
+  --color-blue-700: var(--t-o700);
+  --color-blue-800: var(--t-o800);
+  --color-blue-900: var(--t-o900);
+
+  --color-emerald-50: var(--t-g50);
+  --color-emerald-200: var(--t-g200);
+  --color-emerald-600: var(--t-g600);
+  --color-emerald-700: var(--t-g700);
+  --color-emerald-800: var(--t-g800);
+  --color-emerald-900: var(--t-g900);
+
+  --color-red-50: var(--t-r50);
+  --color-red-200: var(--t-r200);
+  --color-red-300: var(--t-r300);
+  --color-red-600: var(--t-r600);
+  --color-red-700: var(--t-r700);
+
+  --color-amber-50: var(--t-a50);
+  --color-amber-100: var(--t-a100);
+  --color-amber-200: var(--t-a200);
+  --color-amber-300: var(--t-a300);
+  --color-amber-700: var(--t-a700);
+  --color-amber-800: var(--t-a800);
+  --color-amber-900: var(--t-a900);
+}
+
+/* Light: white, navy and orange */
+:root {
+  color-scheme: light;
+  --t-bg: #f4f6fb;
+  --t-panel: #ffffff;
+  --t-brand: #f26b1d;
+  --t-brand-strong: #d9560c;
+  --t-glow: 0 6px 18px rgba(242, 107, 29, 0.28);
+
+  --t-s50: #f6f8fc;
+  --t-s100: #edf1f8;
+  --t-s200: #dde4f0;
+  --t-s300: #c2cce0;
+  --t-s400: #8e9bb9;
+  --t-s500: #64739a;
+  --t-s600: #4b5a80;
+  --t-s700: #2f416b;
+  --t-s800: #172b57;
+  --t-s900: #0b1f44;
+
+  --t-o50: #fff4ec;
+  --t-o200: #ffd3b3;
+  --t-o500: #ff8a3d;
+  --t-o600: #f26b1d;
+  --t-o700: #d9560c;
+  --t-o800: #a9430a;
+  --t-o900: #7c3208;
+
+  --t-g50: #e9f8f1;
+  --t-g200: #b4e8d0;
+  --t-g600: #12a26a;
+  --t-g700: #0f8a5a;
+  --t-g800: #0c6d47;
+  --t-g900: #0a5539;
+
+  --t-r50: #fdecee;
+  --t-r200: #f7bcc4;
+  --t-r300: #f19aa5;
+  --t-r600: #e0293d;
+  --t-r700: #c41d30;
+
+  --t-a50: #fff7e6;
+  --t-a100: #ffefcc;
+  --t-a200: #fcd98f;
+  --t-a300: #f8c460;
+  --t-a700: #b45f06;
+  --t-a800: #8f4b05;
+  --t-a900: #6e3a04;
+
+  --t-sidebar: #0b1f44;
+  --t-sidebar-text: #a9b6d6;
+}
+
+/* Dark: navy and orange */
+.dark {
+  color-scheme: dark;
+  --t-bg: #060d1d;
+  --t-panel: #0d1b38;
+  --t-brand: #ff7a1a;
+  --t-brand-strong: #ff9440;
+  --t-glow: 0 0 22px rgba(255, 122, 26, 0.45);
+
+  --t-s50: #0a1730;
+  --t-s100: #12244a;
+  --t-s200: #1c3259;
+  --t-s300: #2c4574;
+  --t-s400: #6a7ca8;
+  --t-s500: #8b9bc2;
+  --t-s600: #a7b4d4;
+  --t-s700: #c4cee8;
+  --t-s800: #dce3f5;
+  --t-s900: #eef2ff;
+
+  --t-o50: rgba(255, 122, 26, 0.12);
+  --t-o200: rgba(255, 122, 26, 0.38);
+  --t-o500: #ff8a3d;
+  --t-o600: #ff7a1a;
+  --t-o700: #ff9a4f;
+  --t-o800: #ffb27a;
+  --t-o900: #ffc89f;
+
+  --t-g50: rgba(61, 220, 151, 0.1);
+  --t-g200: rgba(61, 220, 151, 0.35);
+  --t-g600: #3ddc97;
+  --t-g700: #44e0a0;
+  --t-g800: #6fe8b6;
+  --t-g900: #9af0cc;
+
+  --t-r50: rgba(255, 77, 94, 0.12);
+  --t-r200: rgba(255, 77, 94, 0.38);
+  --t-r300: rgba(255, 77, 94, 0.55);
+  --t-r600: #ff4d5e;
+  --t-r700: #ff7684;
+
+  --t-a50: rgba(255, 178, 92, 0.1);
+  --t-a100: rgba(255, 178, 92, 0.16);
+  --t-a200: rgba(255, 178, 92, 0.35);
+  --t-a300: rgba(255, 178, 92, 0.5);
+  --t-a700: #ffb25c;
+  --t-a800: #ffc480;
+  --t-a900: #ffd6a6;
+
+  --t-sidebar: #050c1b;
+  --t-sidebar-text: #8796bd;
 }
 
 @layer base {
   body {
     font-family: var(--font-sans);
-    color: #0f172a;
-    background-color: #f8fafc;
+    color: var(--t-s900);
+    background-color: var(--t-bg);
+    transition: background-color 0.3s, color 0.3s;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -19,5 +184,132 @@
 
   .tabular-nums {
     font-variant-numeric: tabular-nums;
+  }
+
+  /* Inputs follow the theme */
+  input, select, textarea {
+    color: inherit;
+  }
+  select option {
+    background: var(--t-panel);
+    color: var(--t-s900);
+  }
+}
+
+@layer components {
+  /* Background: soft orange / blue glows and a faint grid */
+  .app-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(55vw 38vw at 95% -10%, rgba(255, 122, 26, 0.10), transparent 60%),
+      radial-gradient(50vw 40vw at -10% 110%, rgba(47, 107, 255, 0.07), transparent 60%);
+  }
+  .dark .app-backdrop {
+    background:
+      radial-gradient(55vw 38vw at 95% -10%, rgba(255, 122, 26, 0.16), transparent 60%),
+      radial-gradient(50vw 40vw at -10% 110%, rgba(47, 107, 255, 0.16), transparent 60%);
+  }
+  .app-backdrop::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(var(--t-s200) 1px, transparent 1px),
+      linear-gradient(90deg, var(--t-s200) 1px, transparent 1px);
+    background-size: 46px 46px;
+    mask-image: radial-gradient(circle at 60% 15%, #000, transparent 70%);
+    opacity: 0.35;
+  }
+  .dark .app-backdrop::after {
+    opacity: 0.45;
+  }
+
+  .sidebar {
+    background: var(--t-sidebar);
+    color: var(--t-sidebar-text);
+  }
+  .sidebar-link {
+    color: var(--t-sidebar-text);
+    border: 1px solid transparent;
+  }
+  .sidebar-link:hover {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.05);
+  }
+  .sidebar-link.active {
+    color: #fff;
+    background: linear-gradient(90deg, rgba(255, 122, 26, 0.24), rgba(255, 122, 26, 0.04));
+    border-color: rgba(255, 122, 26, 0.35);
+    box-shadow: inset 3px 0 0 var(--t-brand);
+  }
+
+  .shadow-brand {
+    box-shadow: var(--t-glow);
+  }
+  .glow-text {
+    text-shadow: 0 0 18px rgba(255, 122, 26, 0.35);
+  }
+
+  .card-edge {
+    position: relative;
+  }
+  .card-edge::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    height: 2px;
+    width: 100%;
+    border-top-left-radius: inherit;
+    border-top-right-radius: inherit;
+    background: linear-gradient(90deg, var(--t-brand), transparent 60%);
+  }
+
+  .dark .bg-panel {
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset;
+  }
+  :root:not(.dark) .bg-panel {
+    box-shadow: 0 1px 2px rgba(11, 31, 68, 0.03);
+  }
+
+  /* The pulsing "current step" segment */
+  .step-live {
+    animation: step-blink 1.3s ease-in-out infinite;
+  }
+  @keyframes step-blink {
+    50% { opacity: 0.35; }
+  }
+
+  /* Logo loader: the company mark with an orange ring running round it */
+  .logo-loader {
+    position: relative;
+    display: grid;
+    place-items: center;
+  }
+  .logo-loader .ring {
+    position: absolute;
+    inset: 0;
+    border-radius: 9999px;
+    background: conic-gradient(from 0deg, transparent 0 55%, var(--t-brand) 85%, #ffd0a8 100%);
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+    mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+    animation: logo-spin 0.9s linear infinite;
+    filter: drop-shadow(0 0 6px rgba(255, 122, 26, 0.6));
+  }
+  .logo-loader .track {
+    position: absolute;
+    inset: 0;
+    border-radius: 9999px;
+    border: 4px solid var(--t-s200);
+  }
+  @keyframes logo-spin {
+    to { transform: rotate(360deg); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .logo-loader .ring { animation-duration: 3s; }
+    .step-live { animation: none; }
   }
 }

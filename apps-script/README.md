@@ -70,7 +70,7 @@ There is no server to run, no Firebase and no billing. It takes about 15 minutes
 3. In the Apps Script editor, choose **importFromExcelTabs** and click **▶ Run**. The log shows how many styles were added.
 
 What the import does:
-- It takes the 2026 rows (change it with the `IMPORT_YEAR` property; `ALL` takes every year).
+- It takes every year in the sheet (set the `IMPORT_YEAR` property to a year like `2026` to take only that year).
 - One style per Style No. The latest row decides the status: Yes = Approved, No = Correction Needed, blank = still waiting. FINAL APPROVAL = Yes means Ready for Production.
 - The BAR letter becomes the version (A = V1, B = V2, …). Every Excel row is kept in the style's history.
 - Running it again only adds Style Nos that are not in the portal yet. After the import you can delete the two copied tabs.
@@ -100,7 +100,7 @@ In **Project Settings → Script properties**, you can add:
 | `ADMIN_EMAILS` | `a@technosport.in, b@technosport.in` | Extra admins besides the setup account |
 | `ALLOW_UNLISTED_USERS` | `false` | Block company accounts that aren't on the Users page (by default they can view and comment) |
 | `SEND_EMAILS` | `false` | Turn off emails; in-app alerts still work |
-| `IMPORT_YEAR` | `2026` | Which year `importFromExcelTabs` brings in (`ALL` for every year) |
+| `IMPORT_YEAR` | `ALL` | Which year `importFromExcelTabs` brings in (`ALL` for every year) |
 
 ## Good to know
 
