@@ -96,6 +96,10 @@
     const ay = lahiri(jdOf(date));
     return { Ju: Math.floor(norm(tropical('Jupiter', date) - ay) / 30), Sa: Math.floor(norm(tropical('Saturn', date) - ay) / 30) };
   }
+  function moonSunSid(date) {
+    const ay = lahiri(jdOf(date));
+    return { moon: norm(tropical('Moon', date) - ay), sun: norm(tropical('Sun', date) - ay) };
+  }
   const sunSid = date => norm(tropical('Sun', date) - lahiri(jdOf(date)));
 
   /* ---------- Helpers ---------- */
@@ -326,7 +330,7 @@
 
   const api = {
     RASI, RASI_EN, PL, RASI_LORD, NAK, DASA_ORDER, DASA_YEARS, GANA_N, NADI_N, RAJJU_N, TMONTH, WEEKDAY,
-    lahiri, slowSigns, DIGNITY, FRIENDS, horoscope, transits, porutham, numerology, dms, fmtTime, fmtDate, nakOf, siderealPlanets, ascendant
+    lahiri, slowSigns, moonSunSid, sunEvent, fromLocal, localParts, YOGA, TITHI, TYEAR, KARANA_MOV, DIGNITY, FRIENDS, horoscope, transits, porutham, numerology, dms, fmtTime, fmtDate, nakOf, siderealPlanets, ascendant
   };
   root.Jothidam = api;
   if (typeof module !== 'undefined') module.exports = api;

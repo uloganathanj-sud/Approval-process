@@ -24,3 +24,10 @@ combined family horoscope (members' current periods, relationship harmony, remed
 `YUKI-Jathagam.apk` is the same app in an Android WebView (works offline; mic uses the phone's
 speech recogniser). Rebuild with `android/build_apk.sh` (no Gradle needed; see the script for the
 Ubuntu packages). The signing keystore is not committed: app updates must be signed with the same key.
+
+## புதிய வசதிகள்
+- **இன்றைய ராசிபலன்**: 12 ராசிகளுக்கும் சந்திர கோசாரப் பலன், நட்சத்திர மதிப்பீடு, சந்திராஷ்டமம், அதிர்ஷ்ட நிறம், எண்.
+- **நல்ல நேரம், ராகு காலம்**: ஊர் வாரியான சூரிய உதயம், ராகு காலம், எமகண்டம், குளிகை, அபிஜித், நல்ல நேரம், ஹோரைகள், திதி / நட்சத்திரம் / யோகம் முடியும் நேரம்.
+- **ஜாதக அறிக்கை (PDF / பகிர்வு)**: முழு ஜாதகம், தசா புக்தி அட்டவணை உட்பட; Android-ல் PDF ஆகச் சேமிக்கலாம், WhatsApp-ல் பகிரலாம்.
+- **முழு ஜாதகப் பொருத்தம்**: 10 பொருத்தம், செவ்வாய் / ராகு-கேது தோஷ சாம்யம், பாப சாம்யம், தசா சந்தி, இருவரின் நடப்பு தசா புக்தி.
+- **அந்தரம்**: நடப்பு புக்தியின் அந்தரக் காலங்கள்.

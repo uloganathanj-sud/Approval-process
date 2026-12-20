@@ -349,5 +349,122 @@
     return { good, avoid };
   }
 
-  root.Palan = { SIGN_PALAN, HOUSE, KARAKA, housePalan, yogas, dasaPalan, marriage, relation, isBenefic, ROLE_DEFAULT, futureYears, lifeStages, bestMatches };
+
+  /* ---------- அந்தரம் (sub-periods of a bhukti) ---------- */
+  function antaram(bhukti) {
+    const len = bhukti.end - bhukti.start, i0 = J.DASA_ORDER.indexOf(bhukti.lord), out = [];
+    let t = bhukti.start.getTime();
+    for (let j = 0; j < 9; j++) {
+      const l = J.DASA_ORDER[(i0 + j) % 9], d = len * J.DASA_YEARS[l] / 120;
+      out.push({ lord: l, start: new Date(t), end: new Date(t + d) }); t += d;
+    }
+    return out;
+  }
+
+  /* ---------- இன்றைய பஞ்சாங்கம், நல்ல நேரம், ராகு காலம் ---------- */
+  const RAHU = [8, 2, 7, 5, 6, 4, 3], YAMA = [5, 4, 3, 2, 1, 7, 6], KULI = [7, 6, 5, 4, 3, 2, 1];
+  const HORA_SEQ = ['Su', 'Ve', 'Me', 'Mo', 'Sa', 'Ju', 'Ma'], DAY_LORD = ['Su', 'Mo', 'Ma', 'Me', 'Ju', 'Ve', 'Sa'];
+  const GOOD_HORA = ['Ju', 'Ve', 'Me', 'Mo'];
+  function nextChange(fn, start, hours) {
+    const v0 = fn(start); let lo = start.getTime(), hi = null;
+    for (let h = 1; h <= (hours || 40); h++) { const t = lo + 3600000; if (fn(new Date(t)) !== v0) { hi = t; break; } lo = t; }
+    if (hi == null) return null;
+    while (hi - lo > 30000) { const m = (lo + hi) / 2; if (fn(new Date(m)) === v0) lo = m; else hi = m; }
+    return new Date(hi);
+  }
+  function dailyPanchang(y, m, d, lat, lon, tz) {
+    const mid = J.fromLocal(y, m, d, 0, 0, tz);
+    const rise = J.sunEvent(+1, mid, lat, lon) || J.fromLocal(y, m, d, 6, 0, tz);
+    const set = J.sunEvent(-1, rise, lat, lon) || J.fromLocal(y, m, d, 18, 0, tz);
+    const nextRise = J.sunEvent(+1, new Date(rise.getTime() + 3600000), lat, lon) || new Date(rise.getTime() + 86400000);
+    const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+    const day = set - rise, part = day / 8, seg = n => ({ start: new Date(rise.getTime() + (n - 1) * part), end: new Date(rise.getTime() + n * part) });
+    const rahu = seg(RAHU[wd]), yama = seg(YAMA[wd]), kuli = seg(KULI[wd]);
+    const noon = new Date(rise.getTime() + day / 2), abhijit = wd === 3 ? null : { start: new Date(noon - day / 30), end: new Date(noon.getTime() + day / 30) };
+    // day horas
+    const hl = day / 12, i0 = HORA_SEQ.indexOf(DAY_LORD[wd]), horas = [];
+    for (let i = 0; i < 12; i++) horas.push({ lord: HORA_SEQ[(i0 + i) % 7], start: new Date(rise.getTime() + i * hl), end: new Date(rise.getTime() + (i + 1) * hl) });
+    const bad = [rahu, yama, kuli];
+    const nalla = [];
+    for (const h of horas) if (GOOD_HORA.includes(h.lord)) {
+      let pieces = [[h.start.getTime(), h.end.getTime()]];
+      for (const b of bad) pieces = pieces.flatMap(([a, c]) => { const s = b.start.getTime(), e = b.end.getTime(); if (e <= a || s >= c) return [[a, c]]; const r = []; if (s > a) r.push([a, s]); if (e < c) r.push([e, c]); return r; });
+      for (const [a, c] of pieces) if (c - a >= 20 * 60000) {
+        const last = nalla[nalla.length - 1];
+        if (last && Math.abs(last.end - a) < 60000) last.end = new Date(c); else nalla.push({ start: new Date(a), end: new Date(c), lord: h.lord });
+      }
+    }
+    // panchang elements at sunrise with end times
+    const ms = t => J.moonSunSid(t);
+    const tithiF = t => { const x = ms(t); return Math.floor((((x.moon - x.sun) % 360) + 360) % 360 / 12); };
+    const nakF = t => Math.floor(ms(t).moon / (360 / 27));
+    const yogaF = t => { const x = ms(t); return Math.floor(((x.moon + x.sun) % 360) / (360 / 27)); };
+    const signF = t => Math.floor(ms(t).moon / 30);
+    const tn = tithiF(rise), nk = nakF(rise), yg = yogaF(rise), ms0 = signF(rise);
+    const tithiName = tn === 14 ? 'பௌர்ணமி' : tn === 29 ? 'அமாவாசை' : J.TITHI[tn % 15];
+    const h = J.horoscope({ y, m, d, h: J.localParts(rise, tz).h, mi: J.localParts(rise, tz).mi, tz, lat, lon });
+    return {
+      rise, set, nextRise, wd, rahu, yama, kuli, abhijit, horas, nalla,
+      tithi: tithiName, paksha: tn < 15 ? 'வளர்பிறை' : 'தேய்பிறை', tithiEnd: nextChange(tithiF, rise),
+      nak: nk, nakEnd: nextChange(nakF, rise), yoga: J.YOGA[yg], yogaEnd: nextChange(yogaF, rise),
+      moonSign: ms0, moonSignEnd: nextChange(signF, rise, 60), chandrashtama: (ms0 + 12 - 7) % 12,
+      tamil: h.panchang
+    };
+  }
+
+  /* ---------- இன்றைய ராசிபலன் ---------- */
+  const MOON_GOC = ['', 'மன மகிழ்ச்சி, நல்ல உணவு, சுறுசுறுப்பான நாள். புதிய முயற்சிகளைத் தொடங்கலாம்.', 'பண விஷயங்களில் கவனம்; பேச்சில் நிதானம் தேவை. குடும்பத்தில் அனுசரித்துச் செல்லவும்.',
+    'முயற்சிகள் வெற்றி பெறும், சகோதரர் உதவி கிடைக்கும், தைரியம் கூடும்.', 'மனச் சஞ்சலம், வீட்டில் சிறு பிரச்சனைகள் வரலாம்; பயணத்தில் கவனம்.', 'குழந்தைகள் விஷயத்தில் கவனம்; திட்டங்களில் சிறு தாமதம். பொறுமையாகச் செயல்படவும்.',
+    'எதிர்ப்புகள் விலகும், உடல்நலம் மேம்படும், கடன் பிரச்சனைகள் குறையும்.', 'நட்பு, வாழ்க்கைத் துணையுடன் மகிழ்ச்சி, சுப செய்தி வந்து சேரும்.', 'சந்திராஷ்டமம் — முக்கிய முடிவுகள், புதிய முயற்சிகள், நீண்ட பயணங்களைத் தவிர்க்கவும்; பொறுமை தேவை.',
+    'பெரியோர் ஆசி, ஆன்மிக ஈடுபாடு; சிறு தடைகள் வந்து விலகும்.', 'தொழிலில் முன்னேற்றம், பாராட்டு, காரிய வெற்றி கிடைக்கும் நாள்.', 'லாபம், பணவரவு, ஆசைகள் நிறைவேறும் நாள்.', 'செலவு அதிகம், தூக்கக் குறைவு; வீண் அலைச்சலைத் தவிர்க்கவும்.'];
+  const COLORS = { Su: 'ஆரஞ்சு', Mo: 'வெள்ளை', Ma: 'சிவப்பு', Me: 'பச்சை', Ju: 'மஞ்சள்', Ve: 'இளஞ்சிவப்பு', Sa: 'நீலம்' };
+  const NUMS = { Su: 1, Mo: 2, Ju: 3, Ra: 4, Me: 5, Ve: 6, Ke: 7, Sa: 8, Ma: 9 };
+  function rasiDaily(y, m, d, tz) {
+    const t = J.fromLocal(y, m, d, 6, 0, tz), ms0 = Math.floor(J.moonSunSid(t).moon / 30);
+    const chg = nextChange(x => Math.floor(J.moonSunSid(x).moon / 30), t, 18);
+    const tr = J.slowSigns(t), wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay(), dl = DAY_LORD[wd];
+    return J.RASI.map((_, r) => {
+      const hse = rel(r, ms0);
+      let st = [1, 3, 6, 7, 10, 11].includes(hse) ? 4 : [2, 5, 9].includes(hse) ? 3 : hse === 8 ? 1 : 2;
+      if ([2, 5, 7, 9, 11].includes(rel(r, tr.Ju))) st += 0.5;
+      if ([1, 2, 4, 7, 8, 12].includes(rel(r, tr.Sa))) st -= 0.5;
+      if ([3, 6, 11].includes(rel(r, tr.Sa))) st += 0.5;
+      const lord = J.RASI_LORD[r];
+      return { rasi: r, house: hse, text: MOON_GOC[hse], stars: Math.max(1, Math.min(5, Math.round(st))), chandrashtama: hse === 8,
+        next: chg ? { at: chg, house: rel(r, (ms0 + 1) % 12) } : null, color: COLORS[lord] + ', ' + COLORS[dl], num: NUMS[lord] + ', ' + NUMS[dl] };
+    });
+  }
+
+  /* ---------- முழு ஜாதகப் பொருத்தம் ---------- */
+  const PAPA = { Ma: 1, Sa: 1, Ra: 1, Ke: 1, Su: 0.5 };
+  function papaPoints(h) {
+    const P = h.planets; let total = 0;
+    for (const ref of [P.La.sign, P.Mo.sign, P.Ve.sign]) for (const k in PAPA) if ([1, 2, 4, 7, 8, 12].includes(rel(ref, P[k].sign))) total += PAPA[k];
+    return total;
+  }
+  function fullMatch(boy, girl) {
+    const star = J.porutham({ nak: girl.profile.nak, rasi: girl.profile.rasi }, { nak: boy.profile.nak, rasi: boy.profile.rasi });
+    const chv = h => { const c = h.doshams.chevvai; return (c.lagna || c.moon) && !c.exempt; };
+    const cb = chv(boy), cg = chv(girl);
+    const chevvai = { boy: cb, girl: cg, ok: cb === cg, text: cb === cg ? (cb ? 'இருவருக்கும் செவ்வாய் தோஷம் — சமம் (பொருந்தும்)' : 'இருவருக்கும் செவ்வாய் தோஷம் இல்லை') : `${cb ? 'ஆணுக்கு' : 'பெண்ணுக்கு'} மட்டும் செவ்வாய் தோஷம் — சமமில்லை` };
+    const sb = boy.doshams.sarpa, sg = girl.doshams.sarpa;
+    const sarpa = { ok: sb === sg || !sg, text: sb === sg ? (sb ? 'இருவருக்கும் ராகு – கேது தோஷம் — சமம்' : 'இருவருக்கும் ராகு – கேது தோஷம் இல்லை') : `${sb ? 'ஆணுக்கு' : 'பெண்ணுக்கு'} மட்டும் ராகு – கேது தோஷம்` };
+    const pb = papaPoints(boy), pg = papaPoints(girl);
+    const papa = { boy: pb, girl: pg, ok: pb >= pg, text: `பாப புள்ளிகள்: ஆண் ${pb}, பெண் ${pg} — ${pb >= pg ? 'ஆணுக்குச் சமம் அல்லது அதிகம் (பொருந்தும்)' : 'பெண்ணுக்கு அதிகம் (சாம்யம் இல்லை)'}` };
+    // தசா சந்தி: இருவரின் மகா தசை மாற்றம் 6 மாதத்துக்குள் (அடுத்த 15 ஆண்டுகளில்)
+    const now = Date.now(), lim = now + 15 * 365.25 * 86400000;
+    const ch = h => h.dasa.list.map(d => d.end.getTime()).filter(t => t > now && t < lim);
+    let sandhi = null;
+    for (const a of ch(boy)) for (const b of ch(girl)) if (Math.abs(a - b) < 182 * 86400000) sandhi = new Date(Math.min(a, b));
+    const dasa = { ok: !sandhi, at: sandhi, text: sandhi ? `தசா சந்தி உண்டு — இருவரின் தசையும் ஒரே காலத்தில் (${sandhi.getUTCFullYear()}) மாறுகிறது; அந்த ஆண்டில் கவனம் தேவை.` : 'தசா சந்தி இல்லை — இருவரின் தசை மாற்றங்களும் வெவ்வேறு காலங்களில்.' };
+    const cur = h => { const t = new Date(), d = h.dasa.list.find(x => t >= x.start && t < x.end), b = d && d.bhukti.find(x => t >= x.start && t < x.end); return { d, b }; };
+    let pts = star.score;
+    pts += chevvai.ok ? 1 : -1.5; pts += sarpa.ok ? 0.5 : -0.5; pts += papa.ok ? 1 : -1; pts += dasa.ok ? 0.5 : -0.5;
+    const pct = Math.max(0, Math.min(100, Math.round(pts / 13 * 100)));
+    const fatal = !star.rajju || !star.vedha;
+    return { star, chevvai, sarpa, papa, dasa, cur: { boy: cur(boy), girl: cur(girl) }, pct, fatal,
+      verdict: fatal ? 'ரஜ்ஜு / வேதை தோஷம் — பொதுவாகத் தவிர்க்கப்படும்' : pct >= 70 ? 'உத்தமம் — நல்ல பொருத்தம்' : pct >= 55 ? 'மத்திமம் — ஏற்கலாம்' : 'பொருத்தம் குறைவு' };
+  }
+
+  root.Palan = { SIGN_PALAN, HOUSE, KARAKA, housePalan, yogas, dasaPalan, marriage, relation, isBenefic, ROLE_DEFAULT, futureYears, lifeStages, bestMatches, antaram, dailyPanchang, rasiDaily, fullMatch, papaPoints };
 })(typeof window !== 'undefined' ? window : globalThis);

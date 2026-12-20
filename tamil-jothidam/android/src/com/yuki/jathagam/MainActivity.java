@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.print.PrintManager;
 import android.speech.RecognizerIntent;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
@@ -39,11 +40,31 @@ public class MainActivity extends Activity {
             }
         });
         web.addJavascriptInterface(new Voice(), "AndroidVoice");
+        web.addJavascriptInterface(new AppBridge(), "AndroidApp");
         if (state != null) web.restoreState(state);
         else web.loadUrl("file:///android_asset/index.html");
     }
 
     /** Speech to text for the mic button, using the phone's speech recogniser. */
+    class AppBridge {
+        @JavascriptInterface
+        public void print() {
+            runOnUiThread(new Runnable() { public void run() {
+                PrintManager pm = (PrintManager) getSystemService(PRINT_SERVICE);
+                if (pm != null) pm.print("YUKI-Jathagam", web.createPrintDocumentAdapter("YUKI-Jathagam"), null);
+            }});
+        }
+        @JavascriptInterface
+        public void share(final String text) {
+            runOnUiThread(new Runnable() { public void run() {
+                Intent i = new Intent(Intent.ACTION_SEND);
+                i.setType("text/plain");
+                i.putExtra(Intent.EXTRA_TEXT, text);
+                startActivity(Intent.createChooser(i, "பகிர்"));
+            }});
+        }
+    }
+
     class Voice {
         @JavascriptInterface
         public void listen(final String lang) {
