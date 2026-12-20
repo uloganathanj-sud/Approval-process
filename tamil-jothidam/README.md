@@ -1,7 +1,7 @@
-# தமிழ் ஜாதகம் (Tamil Jothidam)
+# YUKI ஜாதக கணிப்பான் (YUKI Jathaga Kanippan)
 
 Static web app: name + date/time/place of birth → full Tamil horoscope.
-Open `index.html` in a browser (no server or build needed).
+Open `index.html` in a browser (no server or build needed), or use the single-file `YUKI-Jathaga-Kanippan.html`, which has everything inlined.
 
 Shows: South Indian rasi & navamsa charts, janana panchangam (Tamil year/month/day, vaaram,
 tithi, nakshatra, yoga, karana, sunrise, nazhigai), planet positions (Lahiri sidereal),
