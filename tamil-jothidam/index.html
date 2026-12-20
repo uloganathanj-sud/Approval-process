@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="ta">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>தமிழ் ஜாதகம்</title>
+<meta name="claude:search" content="A Tamil astrology (jothidam) horoscope calculator. Enter a name, date, time and place of birth to get a South Indian rasi and navamsa chart, panchangam, planet positions, nakshatra details, Vimshottari dasa-bhukti periods, doshams, current transits, general predictions and 10-point marriage matching (porutham). Deep kumkum red and turmeric yellow design in Tamil script.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+Tamil:wght@600;800&family=Noto+Sans+Tamil:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#fffaf2,#1a0a0c);--ink:light-dark(#2a1215,#f6e9e4);--mute:light-dark(#76585a,#c3a8a6);
+  --red:#7a1019;--red2:light-dark(#9b1b26,#5a0d14);--gold:#f2b705;--gold2:light-dark(#b07c00,#f2b705);
+  --card:light-dark(#fff,#26110f);--line:light-dark(#ecdccf,#43211f);--soft:light-dark(#fbeedb,#2f1513);
+  --good:light-dark(#11704a,#5fd39d);--bad:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans Tamil","Latha",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Noto Serif Tamil","Noto Sans Tamil",serif;line-height:1.15;margin:0}
+h2{font-size:clamp(24px,3vw,32px);margin-bottom:16px}
+h3{font-size:19px;margin-bottom:8px}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+/* hero */
+header{background:var(--red);color:#fff4e6;background-image:radial-gradient(circle at 85% 10%,#a3202b 0,transparent 55%)}
+header h1{font-size:clamp(34px,5vw,52px);color:#fff}
+header .sub{color:#f7d9a8;margin:8px 0 24px;max-width:60ch}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(20px,4vw,48px);align-items:start}
+form{background:#fff8ee;color:#2a1215;border-radius:14px;padding:20px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px;box-shadow:0 12px 0 -6px #00000033}
+form .full{grid-column:1/-1}
+label{display:grid;gap:4px;font-size:14px;font-weight:600;color:#5a2a2c}
+input,select{font:inherit;font-size:16px;min-height:44px;padding:8px 10px;border:1.5px solid #e2c9b4;border-radius:9px;background:#fff;color:#2a1215;width:100%}
+input:focus,select:focus,button:focus-visible,summary:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button{font:inherit;font-weight:700;min-height:44px;padding:8px 18px;border-radius:999px;border:0;cursor:pointer}
+.go{background:var(--gold);color:#3a1a00;font-size:17px}
+.ghost{background:transparent;border:1.5px solid currentColor;color:inherit}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.note{font-size:13px;color:var(--mute)}
+form .note{color:#7a5a50}
+.place-adv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+/* chart */
+.chartbox{display:grid;gap:12px}
+.chart{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(4,minmax(0,1fr));aspect-ratio:1;border:2px solid var(--gold);background:#5e0b13;gap:2px;border-radius:6px;overflow:hidden}
+.chart div{background:#fff8ee;color:#2a1215;padding:4px 5px;font-size:clamp(12px,1.6vw,15px);line-height:1.25;position:relative;display:flex;flex-direction:column}
+.chart .sn{font-size:11px;color:#a07a5a;margin-top:auto;align-self:flex-end}
+.chart b{font-weight:700}
+.chart .lg{background:#fde9b0}
+.chart .lg::before{content:"";position:absolute;inset:0;background:linear-gradient(to bottom right,transparent calc(50% - 1px),#c48a00 50%,transparent calc(50% + 1px)) no-repeat;width:34%;height:34%}
+.chart .mid{grid-column:2/4;grid-row:2/4;background:#7a1019;color:#fff4e6;align-items:center;justify-content:center;text-align:center;font-family:"Noto Serif Tamil",serif}
+.chart .mid small{display:block;font-family:"Noto Sans Tamil",sans-serif;color:#f7d9a8;font-size:12px}
+.chart .r{color:#b3261e}
+.keys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.keys div{background:#ffffff14;border:1px solid #ffffff26;border-radius:10px;padding:8px 10px}
+.keys span{display:block;font-size:13px;color:#f7d9a8}
+.keys b{font-size:17px;color:#fff}
+/* nav */
+nav{position:sticky;top:0;z-index:5;background:var(--gold);}
+nav .scroll{display:flex;gap:4px;max-width:1240px;margin:0 auto;padding:6px max(5vw,16px);white-space:nowrap}
+nav a{flex:none;color:#3a1a00;text-decoration:none;font-weight:600;padding:8px 12px;border-radius:999px;font-size:15px}
+nav a:hover{background:#ffffff66}
+.scroll{overflow-x:auto}
+/* sections */
+section:nth-of-type(even){background:var(--soft)}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.kv{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.kv span{display:block;font-size:13px;color:var(--mute)}
+.kv b{font-size:18px}
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:12px;overflow:hidden}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--red2);color:#fff4e6;font-weight:600;font-size:14px}
+.tag{display:inline-block;font-size:13px;padding:1px 8px;border-radius:999px;background:var(--soft);border:1px solid var(--line);margin:1px 2px}
+.ok{color:var(--good);font-weight:700}.no{color:var(--bad);font-weight:700}
+/* dasa bars */
+.dasa{display:grid;gap:6px}
+.dasa .bar{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:10px;align-items:center}
+.track{height:28px;background:var(--card);border:1px solid var(--line);border-radius:8px;position:relative;overflow:hidden}
+.fill{position:absolute;top:0;bottom:0;background:#e3b25a;border-radius:6px;display:flex;align-items:center;padding:0 8px;font-size:13px;color:#3a1a00;white-space:nowrap}
+.bar.now .fill{background:var(--red2);color:#fff}
+.bar.now b{color:var(--gold2)}
+details{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-top:8px}
+summary{cursor:pointer;padding:12px 14px;font-weight:600;min-height:44px}
+details table{border-radius:0}
+.cur td{background:light-dark(#fde9b0,#4a2a00);font-weight:700}
+.big{font-size:clamp(28px,4vw,40px);font-family:"Noto Serif Tamil",serif;font-weight:800;color:var(--gold2)}
+.palan p{margin:0 0 12px;max-width:72ch}
+.match{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;max-width:760px}
+.match label{color:var(--ink)}
+.match select{border-color:var(--line)}
+.score{display:flex;align-items:baseline;gap:10px}
+.saved{display:flex;flex-wrap:wrap;gap:8px}
+.saved button{background:var(--card);border:1px solid var(--line);color:var(--ink);font-weight:600}
+footer{background:var(--red);color:#f7d9a8;font-size:14px}
+@media(max-width:860px){.hero,.grid2{grid-template-columns:minmax(0,1fr)}.keys{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){form{grid-template-columns:minmax(0,1fr)}.place-adv{grid-template-columns:minmax(0,1fr)}.match{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:calc(8em + 12px);text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+@media print{nav,form,.noprint{display:none}header{background:#fff;color:#000}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band">
+  <div class="wrap hero">
+    <div>
+      <h1>தமிழ் ஜாதகம்</h1>
+      <p class="sub">பெயர், பிறந்த தேதி, நேரம், ஊர் கொடுத்தால் — ராசி கட்டம், நவாம்சம், பஞ்சாங்கம், தசா புக்தி, தோஷம், பலன்கள், திருமணப் பொருத்தம் அனைத்தும் ஒரே பக்கத்தில்.</p>
+      <form id="f">
+        <label class="full">பெயர்<input id="name" autocomplete="off" placeholder="உதா: Ramesh / ரமேஷ்"></label>
+        <label>பாலினம்<select id="sex"><option value="M">ஆண்</option><option value="F">பெண்</option></select></label>
+        <label>பிறந்த தேதி<input id="dob" type="date" required></label>
+        <label>பிறந்த நேரம்<input id="tob" type="time" required></label>
+        <label>பிறந்த ஊர்<select id="city"></select></label>
+        <div class="full place-adv">
+          <label>அட்சரேகை (Lat)<input id="lat" type="number" step="0.0001" inputmode="decimal"></label>
+          <label>தீர்க்கரேகை (Lon)<input id="lon" type="number" step="0.0001" inputmode="decimal"></label>
+          <label>நேர மண்டலம் (மணி)<input id="tz" type="number" step="0.25" inputmode="decimal"></label>
+        </div>
+        <p class="full note">ஊர் பட்டியலில் இல்லையெனில் "மற்ற ஊர்" தேர்ந்து Lat/Lon கொடுக்கவும். இந்தியா = 5.5. வெளிநாட்டில் கோடைகால நேரம் (DST) இருந்தால் 1 மணி கூட்டவும்.</p>
+        <div class="full row">
+          <button class="go" type="submit">ஜாதகம் கணி</button>
+          <button class="ghost" type="button" id="save" style="color:#7a1019">சேமி</button>
+          <span class="note" id="msg"></span>
+        </div>
+      </form>
+    </div>
+    <div class="chartbox">
+      <div class="chart" id="rasiChart" aria-label="ராசி கட்டம்"></div>
+      <div class="keys" id="keys"></div>
+      <p class="note" id="sample" style="color:#f7d9a8;margin:0"></p>
+    </div>
+  </div>
+</header>
+
+<nav class="noprint"><div class="scroll">
+  <a href="#panchang">பஞ்சாங்கம்</a><a href="#grahas">கிரக நிலை</a><a href="#charts">ராசி & நவாம்சம்</a><a href="#nakshatra">நட்சத்திரம்</a><a href="#dasa">தசா புக்தி</a><a href="#dosham">தோஷம்</a><a href="#gochara">கோசாரம்</a><a href="#palan">பலன்கள்</a><a href="#numero">எண் கணிதம்</a><a href="#porutham">திருமணப் பொருத்தம்</a>
+</div></nav>
+
+<main>
+<section class="band" id="panchang"><div class="wrap">
+  <h2>ஜனன பஞ்சாங்கம்</h2>
+  <div class="grid3" id="pan"></div>
+</div></section>
+
+<section class="band" id="grahas"><div class="wrap">
+  <h2>கிரக நிலை (நிராயன – லாஹிரி)</h2>
+  <div class="scroll"><table class="stack" id="ptab"><thead><tr><th>கிரகம்</th><th>ராசி</th><th>பாகை</th><th>நட்சத்திரம் – பாதம்</th><th>நட்சத்திர அதிபதி</th><th>நவாம்சம்</th><th>பாவம்</th><th>நிலை</th></tr></thead><tbody></tbody></table></div>
+  <p class="note">வ = வக்கிரம். பாவம் = லக்னத்திலிருந்து எத்தனையாவது வீடு. ராகு–கேது சராசரி (mean) நிலை.</p>
+</div></section>
+
+<section class="band" id="charts"><div class="wrap">
+  <h2>ராசி கட்டம் & நவாம்ச கட்டம்</h2>
+  <div class="grid2">
+    <div><h3>ராசி</h3><div class="chart" id="rasi2"></div></div>
+    <div><h3>நவாம்சம்</h3><div class="chart" id="nav2"></div></div>
+  </div>
+</div></section>
+
+<section class="band" id="nakshatra"><div class="wrap">
+  <h2>நட்சத்திர விவரம்</h2>
+  <div class="grid3" id="nak"></div>
+</div></section>
+
+<section class="band" id="dasa"><div class="wrap">
+  <h2>விம்சோத்தரி தசா புக்தி</h2>
+  <p id="bal" class="big" style="font-size:22px;margin:0 0 16px"></p>
+  <div class="dasa" id="dbars"></div>
+  <div id="bhuk"></div>
+</div></section>
+
+<section class="band" id="dosham"><div class="wrap">
+  <h2>தோஷ ஆய்வு</h2>
+  <div class="grid2" id="dos"></div>
+</div></section>
+
+<section class="band" id="gochara"><div class="wrap">
+  <h2>இன்றைய கோசாரம் (ராசிக்கு)</h2>
+  <div class="grid3" id="goc"></div>
+  <p class="note" id="gocnote"></p>
+</div></section>
+
+<section class="band palan" id="palan"><div class="wrap">
+  <h2>பொதுப் பலன்கள்</h2>
+  <div class="grid2"><div id="pal"></div><div><h3>அதிர்ஷ்டக் குறிப்புகள் (ராசி அதிபதி வழி)</h3><div class="grid3" id="luck"></div></div></div>
+</div></section>
+
+<section class="band" id="numero"><div class="wrap">
+  <h2>எண் கணிதம் (பெயர் & பிறந்த தேதி)</h2>
+  <div class="grid3" id="num"></div>
+  <p class="note">பெயர் எண் ஆங்கில எழுத்துகளில் (Chaldean முறை) கணக்கிடப்படுகிறது — தமிழ் எழுத்தில் பெயர் இருந்தால் பெயர் எண் காட்டப்படாது.</p>
+</div></section>
+
+<section class="band" id="porutham"><div class="wrap">
+  <h2>திருமணப் பொருத்தம் (10 பொருத்தம்)</h2>
+  <div class="match">
+    <label>பெண் நட்சத்திரம் – பாதம்<select id="gN"></select></label>
+    <label>ஆண் நட்சத்திரம் – பாதம்<select id="bN"></select></label>
+  </div>
+  <div class="row noprint" style="margin:12px 0">
+    <button class="ghost" type="button" id="useG">இந்த ஜாதகத்தை பெண்ணாக வை</button>
+    <button class="ghost" type="button" id="useB">இந்த ஜாதகத்தை ஆணாக வை</button>
+  </div>
+  <div class="score"><span class="big" id="mscore"></span><span id="mverdict"></span></div>
+  <div class="scroll"><table id="mtab"><thead><tr><th>பொருத்தம்</th><th>முடிவு</th><th>விவரம்</th></tr></thead><tbody></tbody></table></div>
+  <p class="note">ரஜ்ஜு, வேதை இரண்டும் மிக முக்கியம் — இவை பொருந்தாவிட்டால் மற்ற பொருத்தங்கள் இருந்தாலும் ஜோதிடரிடம் ஆலோசிக்கவும்.</p>
+</div></section>
+
+<section class="band noprint" id="saved-list"><div class="wrap">
+  <h2>சேமித்த ஜாதகங்கள்</h2>
+  <div class="saved" id="saved"></div>
+  <div class="row" style="margin-top:14px"><button class="ghost" type="button" id="copy">சுருக்கத்தை நகலெடு</button><button class="ghost" type="button" id="print">அச்சிடு / PDF</button><span class="note" id="cmsg"></span></div>
+</div></section>
+</main>
+
+<footer class="band"><div class="wrap">
+  கணக்கீடு: astronomy-engine (VSOP87 / ELP) வழி கிரக நிலைகள், லாஹிரி அயனாம்சம், விம்சோத்தரி தசை (1 ஆண்டு = 365.2425 நாள்). பலன்கள் பொதுவான வழிகாட்டல் மட்டுமே — முக்கிய முடிவுகளுக்கு அனுபவமுள்ள ஜோதிடரை அணுகவும். தரவு உங்கள் உலாவியிலேயே கணக்கிடப்படுகிறது; எங்கும் அனுப்பப்படுவதில்லை.
+</div></footer>
+
+<script src="astronomy.min.js"></script>
+<script src="astro.js"></script>
+<script>
+{
+const J = window.Jothidam, $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const CITIES = [
+  ['சென்னை', 13.0827, 80.2707, 5.5], ['கோயம்புத்தூர்', 11.0168, 76.9558, 5.5], ['மதுரை', 9.9252, 78.1198, 5.5], ['திருச்சி', 10.7905, 78.7047, 5.5],
+  ['சேலம்', 11.6643, 78.146, 5.5], ['திருநெல்வேலி', 8.7139, 77.7567, 5.5], ['ஈரோடு', 11.341, 77.7172, 5.5], ['திருப்பூர்', 11.1085, 77.3411, 5.5],
+  ['வேலூர்', 12.9165, 79.1325, 5.5], ['தஞ்சாவூர்', 10.787, 79.1378, 5.5], ['தூத்துக்குடி', 8.7642, 78.1348, 5.5], ['நாகர்கோவில்', 8.1833, 77.4119, 5.5],
+  ['கும்பகோணம்', 10.9617, 79.3881, 5.5], ['காஞ்சிபுரம்', 12.8342, 79.7036, 5.5], ['திண்டுக்கல்', 10.3673, 77.9803, 5.5], ['கடலூர்', 11.748, 79.7714, 5.5],
+  ['புதுச்சேரி', 11.9416, 79.8083, 5.5], ['கரூர்', 10.9601, 78.0766, 5.5], ['நாமக்கல்', 11.2189, 78.1674, 5.5], ['ராமநாதபுரம்', 9.3639, 78.8395, 5.5],
+  ['சிவகங்கை', 9.8433, 78.4809, 5.5], ['விருதுநகர்', 9.568, 77.9624, 5.5], ['தேனி', 10.0104, 77.4768, 5.5], ['புதுக்கோட்டை', 10.3797, 78.8205, 5.5],
+  ['நாகப்பட்டினம்', 10.7672, 79.8449, 5.5], ['திருவண்ணாமலை', 12.2253, 79.0747, 5.5], ['விழுப்புரம்', 11.9401, 79.4861, 5.5], ['கிருஷ்ணகிரி', 12.5186, 78.2137, 5.5],
+  ['தர்மபுரி', 12.1211, 78.1582, 5.5], ['ஊட்டி', 11.4102, 76.695, 5.5], ['பெங்களூரு', 12.9716, 77.5946, 5.5], ['ஹைதராபாத்', 17.385, 78.4867, 5.5],
+  ['மும்பை', 19.076, 72.8777, 5.5], ['டெல்லி', 28.6139, 77.209, 5.5], ['கொல்கத்தா', 22.5726, 88.3639, 5.5], ['திருவனந்தபுரம்', 8.5241, 76.9366, 5.5],
+  ['கொச்சி', 9.9312, 76.2673, 5.5], ['கொழும்பு', 6.9271, 79.8612, 5.5], ['யாழ்ப்பாணம்', 9.6615, 80.0255, 5.5], ['சிங்கப்பூர்', 1.3521, 103.8198, 8],
+  ['கோலாலம்பூர்', 3.139, 101.6869, 8], ['துபாய்', 25.2048, 55.2708, 4], ['லண்டன்', 51.5074, -0.1278, 0], ['நியூயார்க்', 40.7128, -74.006, -5],
+  ['டொராண்டோ', 43.6532, -79.3832, -5], ['சான் பிரான்சிஸ்கோ', 37.7749, -122.4194, -8], ['சிட்னி', -33.8688, 151.2093, 10], ['மெல்போர்ன்', -37.8136, 144.9631, 10]
+];
+const RASI_TRAIT = [
+  'துணிச்சல், தலைமைப் பண்பு, வேகமான முடிவெடுக்கும் திறன். சுறுசுறுப்பானவர்; பொறுமை வளர்த்தால் பெரிய வெற்றி கிடைக்கும்.',
+  'நிதானம், உறுதி, அழகு – கலை ரசனை. குடும்பப் பற்று அதிகம்; பிடிவாதத்தைக் குறைத்தால் உறவுகள் மேம்படும்.',
+  'கூர்மையான அறிவு, பேச்சுத் திறன், பல துறைகளில் ஆர்வம். ஒரே இலக்கில் கவனம் செலுத்தினால் உயர்வு.',
+  'அன்பும் பாசமும் நிறைந்தவர், உணர்ச்சிகள் ஆழமானவை, வீடு – தாய் மீது பற்று. கற்பனை வளம் அதிகம்.',
+  'கம்பீரம், தன்மானம், பெருந்தன்மை. நிர்வாகத் திறமை உண்டு; பாராட்டையும் மரியாதையையும் விரும்புவர்.',
+  'நுணுக்கம், ஒழுங்கு, கணக்கு – பகுப்பாய்வுத் திறன். உதவும் மனம்; அதிகக் கவலையைத் தவிர்ப்பது நல்லது.',
+  'நியாய உணர்வு, சமநிலை, பெரிய நட்பு வட்டம். கலை, அழகுணர்ச்சி மிகுந்தவர்; முடிவெடுப்பதில் தயக்கம் வரலாம்.',
+  'ஆழமான சிந்தனை, மன உறுதி, ரகசியம் காக்கும் குணம். ஆராய்ச்சித் திறன் உண்டு; கோபத்தைக் கட்டுப்படுத்தவும்.',
+  'நேர்மை, தர்ம – ஆன்மிகச் சிந்தனை, சுதந்திர விருப்பம். பயணம், உயர்கல்வியில் ஈடுபாடு அதிகம்.',
+  'கடின உழைப்பு, பொறுப்புணர்வு, நடைமுறை அறிவு. மெதுவாக ஆனால் உறுதியாக வாழ்க்கையில் உயர்வர்.',
+  'புதுமைச் சிந்தனை, மனிதநேயம், தனித்துவம். சமூக சேவை, அறிவியல், தொழில்நுட்ப ஆர்வம்.',
+  'இரக்கம், கற்பனை, ஆன்மிக நாட்டம். பிறருக்காக விட்டுக்கொடுப்பவர்; நடைமுறை விஷயங்களில் கவனம் தேவை.'
+];
+const NAK_TRAIT = ['வேகம், சிகிச்சைத் திறன், புதிய முயற்சிகளில் முன்னோடி.', 'மன உறுதி, பொறுப்பை ஏற்கும் தன்மை, கலை ஆர்வம்.', 'கூர்மையான புத்தி, நேர்மை, தலைமைப் பண்பு.', 'அழகு, கவர்ச்சி, கலையும் வளமும் நிறைந்த வாழ்க்கை.', 'தேடல் மனம், அறிவு ஆர்வம், பயண விருப்பம்.', 'ஆழ்ந்த சிந்தனை, ஆராய்ச்சி, மாற்றத்தை ஏற்கும் திறன்.', 'நல்ல மனம், விழுந்தாலும் மீண்டு எழும் திறன், குடும்பப் பற்று.', 'பொறுமை, ஒழுக்கம், பிறரைப் பேணிக் காக்கும் குணம்.', 'சாதுர்யம், நுண்ணறிவு, பேச்சுத் திறன்.', 'கௌரவம், முன்னோர் பற்று, தலைமைப் பொறுப்பு.', 'மகிழ்ச்சியை விரும்புபவர், கலை, தாராள மனம்.', 'உதவும் மனம், நம்பகத்தன்மை, நிர்வாகத் திறன்.', 'கைத்திறன், நகைச்சுவை, வியாபார அறிவு.', 'படைப்பாற்றல், அழகுணர்ச்சி, வடிவமைப்புத் திறன்.', 'சுதந்திரம், வியாபாரத் திறமை, நெகிழ்வுத்தன்மை.', 'இலக்கை நோக்கிய உழைப்பு, லட்சிய வேட்கை.', 'நட்பு, பக்தி, ஒத்துழைக்கும் பண்பு.', 'பொறுப்பு, பாதுகாக்கும் குணம், தைரியம்.', 'வேர் வரை ஆராயும் குணம், தத்துவ நாட்டம்.', 'வெற்றி வேட்கை, தன்னம்பிக்கை, பேச்சாற்றல்.', 'நேர்மை, நீடித்த வெற்றி, கொள்கைப் பிடிப்பு.', 'கேட்டுக் கற்கும் ஞானம், பக்தி, கல்வி.', 'செல்வம், இசை ஆர்வம், சுறுசுறுப்பு.', 'மருத்துவ – ஆராய்ச்சித் திறன், தனிமை விருப்பம்.', 'லட்சியவாதம், தீவிர சிந்தனை, ஆன்மிகம்.', 'அமைதி, ஞானம், பொறுமை.', 'கருணை, பயண விருப்பம், பிறரை வழிநடத்தும் குணம்.'];
+const DASA_TRAIT = { Su: 'அரசு, அதிகாரம், தந்தை, புகழ், உடல் ஆரோக்கியம் தொடர்பான பலன்கள்.', Mo: 'மனம், தாய், பயணம், மக்கள் தொடர்பு, நீர் சார்ந்த தொழில்கள்.', Ma: 'நிலம், வீடு, சொத்து, சகோதரர், தைரியம், தொழில்நுட்பம்.', Ra: 'திடீர் மாற்றங்கள், வெளிநாடு, புதிய துறைகள்; முடிவுகளில் கவனம் தேவை.', Ju: 'கல்வி, குழந்தைகள், செல்வம், ஆன்மிகம், நல்வழிகாட்டல்.', Sa: 'உழைப்பு, பொறுமை, பொறுப்புகள்; நீண்ட கால, நிலையான பலன்கள்.', Me: 'கல்வி, வியாபாரம், பேச்சு, எழுத்து, கணக்கு, நண்பர்கள்.', Ke: 'ஆன்மிகம், பற்றின்மை, ஞானம், எதிர்பாராத திருப்பங்கள்.', Ve: 'திருமணம், வாகனம், கலை, சுகபோகம், செல்வ வளம்.' };
+const LUCK = { Su: ['1', 'சிவப்பு, ஆரஞ்சு', 'ஞாயிறு', 'மாணிக்கம்', 'சிவன், சூரிய பகவான்'], Mo: ['2', 'வெள்ளை', 'திங்கள்', 'முத்து', 'அம்பாள் (பார்வதி)'], Ma: ['9', 'சிவப்பு', 'செவ்வாய்', 'பவளம்', 'முருகன்'], Me: ['5', 'பச்சை', 'புதன்', 'மரகதம்', 'மகா விஷ்ணு'], Ju: ['3', 'மஞ்சள்', 'வியாழன்', 'புஷ்பராகம்', 'தட்சிணாமூர்த்தி'], Ve: ['6', 'வெண்மை, இளஞ்சிவப்பு', 'வெள்ளி', 'வைரம்', 'மகாலட்சுமி'], Sa: ['8', 'கருநீலம்', 'சனி', 'நீலம்', 'சனீஸ்வரர், ஆஞ்சநேயர்'] };
+const NUM_TRAIT = ['', 'தலைமை, சுதந்திரம் (சூரியன்)', 'அமைதி, ஒத்துழைப்பு (சந்திரன்)', 'அறிவு, ஒழுக்கம் (குரு)', 'உழைப்பு, புதுமை (ராகு)', 'வேகம், வியாபாரம் (புதன்)', 'அன்பு, கலை (சுக்கிரன்)', 'ஆன்மிகம், ஆராய்ச்சி (கேது)', 'பொறுமை, நீடித்த வெற்றி (சனி)', 'தைரியம், சக்தி (செவ்வாய்)'];
+// South Indian chart: sign index -> [row, col]
+const POS = [[0, 1], [0, 2], [0, 3], [1, 3], [2, 3], [3, 3], [3, 2], [3, 1], [3, 0], [2, 0], [1, 0], [0, 0]];
+const ORDER = ['La', 'Su', 'Mo', 'Ma', 'Me', 'Ju', 'Ve', 'Sa', 'Ra', 'Ke'];
+let H = null; // current horoscope
+
+/* fill selects */
+$('city').innerHTML = CITIES.map((c, i) => `<option value="${i}">${c[0]}</option>`).join('') + '<option value="x">மற்ற ஊர் (கைமுறை)</option>';
+const nakOpts = J.NAK.flatMap((n, i) => [1, 2, 3, 4].map(p => `<option value="${i}-${p}">${n} – ${p}</option>`)).join('');
+$('gN').innerHTML = nakOpts; $('bN').innerHTML = nakOpts;
+$('city').addEventListener('change', () => {
+  const c = CITIES[$('city').value]; if (!c) return;
+  $('lat').value = c[1]; $('lon').value = c[2]; $('tz').value = c[3];
+});
+
+function chartHTML(target, signOf, title, sub) {
+  const cells = Array.from({ length: 12 }, () => []);
+  for (const k of ORDER) {
+    const p = H.planets[k], s = signOf(p);
+    cells[s].push(`<b class="${p.retro && k !== 'Ra' && k !== 'Ke' ? 'r' : ''}">${J.PL[k].ab}${p.retro && k !== 'Ra' && k !== 'Ke' ? '(வ)' : ''}</b>`);
+  }
+  const lg = signOf(H.planets.La);
+  let html = '';
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    if (r === 1 && c === 1) { html += `<div class="mid"><div>${title}<small>${sub}</small></div></div>`; continue; }
+    if ((r === 1 || r === 2) && (c === 1 || c === 2)) continue;
+    const s = POS.findIndex(([a, b]) => a === r && b === c);
+    html += `<div class="${s === lg ? 'lg' : ''}">${cells[s].join(' ')}<span class="sn">${J.RASI[s]}</span></div>`;
+  }
+  $(target).innerHTML = html;
+}
+
+function span(ms) {
+  const y = ms / (365.2425 * 86400000), yy = Math.floor(y), mm = Math.floor((y - yy) * 12), dd = Math.floor(((y - yy) * 12 - mm) * 30.44);
+  return `${yy} வருடம் ${mm} மாதம் ${dd} நாள்`;
+}
+const kv = (k, v) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`;
+
+function render() {
+  const h = H, tz = h.tz, P = h.planets, pr = h.profile, pc = h.panchang, now = new Date();
+  const curD = h.dasa.list.find(d => now >= d.start && now < d.end);
+  const curB = curD && curD.bhukti.find(b => now >= b.start && now < b.end);
+  const who = h.name ? esc(h.name) : 'ஜாதகம்';
+  chartHTML('rasiChart', p => p.sign, who, `${J.fmtDate(h.birth, tz)} · ${J.fmtTime(h.birth, tz)}<br>${esc(h.place)}`);
+  chartHTML('rasi2', p => p.sign, 'ராசி', who);
+  chartHTML('nav2', p => p.nav, 'நவாம்சம்', who);
+  $('keys').innerHTML = [
+    ['ராசி', J.RASI[pr.rasi]], ['நட்சத்திரம்', `${J.NAK[pr.nak]} ${pr.pada}`], ['லக்னம்', J.RASI[pr.lagna]],
+    ['நடப்பு தசை', curD ? `${J.PL[curD.lord].ta}${curB ? ' / ' + J.PL[curB.lord].ta : ''}` : '—']
+  ].map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
+
+  const nz = pc.nazh != null ? `${Math.floor(pc.nazh)} நாழிகை ${Math.floor((pc.nazh % 1) * 60)} விநாழிகை` : '—';
+  $('pan').innerHTML = [
+    ['தமிழ் தேதி', `${pc.tYear} வருடம், ${pc.tMonth} ${pc.tDay}`], ['கிழமை', `${pc.vaaram}க் கிழமை`], ['திதி', `${pc.tithi}`], ['பட்சம்', pc.paksha],
+    ['நட்சத்திரம்', `${pc.nak} – ${pr.pada}ம் பாதம்`], ['யோகம்', pc.yoga], ['கரணம்', pc.karana],
+    ['சூரிய உதயம்', pc.sunrise ? J.fmtTime(pc.sunrise, tz) : '—'], ['சூரிய அஸ்தமனம்', pc.sunset ? J.fmtTime(pc.sunset, tz) : '—'],
+    ['ஜனன நாழிகை (உதயாதி)', nz], ['ஆங்கிலத் தேதி / நேரம்', `${J.fmtDate(h.birth, tz)}, ${J.fmtTime(h.birth, tz)}`], ['அயனாம்சம் (லாஹிரி)', J.dms(h.ayanamsa)]
+  ].map(([a, b]) => kv(a, b)).join('');
+
+  $('ptab').tBodies[0].innerHTML = ORDER.map(k => {
+    const p = P[k], st = [p.retro && k !== 'Ra' && k !== 'Ke' ? 'வக்கிரம்' : '', p.dignity].filter(Boolean).map(t => `<span class="tag">${t}</span>`).join('');
+    return `<tr><td><b>${J.PL[k].ta}</b></td><td>${J.RASI[p.sign]}</td><td>${J.dms(p.deg)}</td><td>${J.NAK[p.nak.n]} – ${p.nak.pada}</td><td>${J.PL[J.DASA_ORDER[p.nak.n % 9]].ta}</td><td>${J.RASI[p.nav]}</td><td>${p.house}</td><td>${st}</td></tr>`;
+  }).join('');
+
+  $('nak').innerHTML = [
+    ['ஜென்ம நட்சத்திரம்', `${J.NAK[pr.nak]} (${pr.pada}ம் பாதம்)`], ['ஜென்ம ராசி', J.RASI[pr.rasi]], ['ராசி அதிபதி', J.PL[pr.rasiLord].ta],
+    ['நட்சத்திர அதிபதி', J.PL[pr.nakLord].ta], ['லக்னம் / அதிபதி', `${J.RASI[pr.lagna]} / ${J.PL[pr.lagnaLord].ta}`], ['கணம்', J.GANA_N[pr.gana]],
+    ['யோனி (மிருகம்)', `${pr.yoni} (${pr.yoniSex})`], ['நாடி', J.NADI_N[pr.nadi]], ['ரஜ்ஜு', J.RAJJU_N[pr.rajju]],
+    ['அதிதேவதை', pr.deity], ['நட்சத்திர விருட்சம்', pr.tree], ['பெயர் முதல் எழுத்து', `${pr.letter}  <span class="note">(${pr.letters.join(', ')})</span>`]
+  ].map(([a, b]) => kv(a, b)).join('');
+
+  // dasa
+  const b0 = h.birth.getTime(), total = 120 * 365.2425 * 86400000;
+  $('bal').textContent = `பிறப்பில் ${J.PL[h.dasa.first].ta} தசை இருப்பு: ${span(h.dasa.balance * 365.2425 * 86400000)}`;
+  $('dbars').innerHTML = h.dasa.list.map(d => {
+    const l = (d.start - b0) / total * 100, w = (d.end - d.start) / total * 100, isNow = d === curD;
+    return `<div class="bar ${isNow ? 'now' : ''}"><b>${J.PL[d.lord].ta}</b><div class="track"><div class="fill" style="left:${l}%;width:${Math.max(w, 1.5)}%" title="${J.fmtDate(d.start, tz)} – ${J.fmtDate(d.end, tz)}">${d.start.getUTCFullYear()}–${d.end.getUTCFullYear()}</div></div></div>`;
+  }).join('');
+  $('bhuk').innerHTML = h.dasa.list.map(d => `<details ${d === curD ? 'open' : ''}><summary>${J.PL[d.lord].ta} தசை (${d.years} ஆண்டு) · ${J.fmtDate(d.start, tz)} முதல் ${J.fmtDate(d.end, tz)} வரை</summary>
+    <div class="scroll"><table><thead><tr><th>புக்தி</th><th>தொடக்கம்</th><th>முடிவு</th></tr></thead><tbody>${d.bhukti.filter(b => b.end > h.birth).map(b => `<tr class="${b === curB ? 'cur' : ''}"><td>${J.PL[d.lord].ab} / ${J.PL[b.lord].ta}</td><td>${J.fmtDate(b.start < h.birth ? h.birth : b.start, tz)}</td><td>${J.fmtDate(b.end, tz)}</td></tr>`).join('')}</tbody></table></div></details>`).join('');
+
+  // dosham
+  const ch = h.doshams.chevvai, hasCh = ch.lagna || ch.moon;
+  $('dos').innerHTML = [
+    ['செவ்வாய் தோஷம்', hasCh ? (ch.exempt ? 'உண்டு — விலக்கு பெறுகிறது' : 'உண்டு') : 'இல்லை', hasCh && !ch.exempt,
+      `செவ்வாய் லக்னத்திலிருந்து ${ch.houseL}ம் வீடு, சந்திரனிலிருந்து ${ch.houseM}ம் வீடு. 2, 4, 7, 8, 12 ஆகிய இடங்களில் இருந்தால் தோஷம்.${ch.exempt ? ' செவ்வாய் ஆட்சி / உச்சம் பெற்றிருப்பதால் தோஷம் வலுவிழக்கிறது.' : ''} திருமணப் பொருத்தத்தில் இருவருக்கும் தோஷம் இருந்தால் சமமாகும்.`],
+    ['ராகு – கேது (சர்ப்ப) தோஷம்', h.doshams.sarpa ? 'உண்டு' : 'இல்லை', h.doshams.sarpa,
+      `ராகு ${h.doshams.rahuHouse}ம் வீடு, கேது ${h.doshams.ketuHouse}ம் வீடு. லக்னத்திலிருந்து 1, 2, 7, 8 இடங்களில் இருந்தால் தோஷம் எனக் கருதப்படும்.`],
+    ['கால சர்ப்ப யோகம்', h.doshams.kalaSarpa ? 'உண்டு' : 'இல்லை', h.doshams.kalaSarpa,
+      'ஏழு கிரகங்களும் ராகு – கேது அச்சின் ஒரே பக்கத்தில் இருந்தால் கால சர்ப்ப யோகம்.'],
+    ['நாடி', J.NADI_N[pr.nadi], false, 'திருமணப் பொருத்தத்தில் இருவருக்கும் ஒரே நாடி இருப்பது வட இந்திய முறையில் தவிர்க்கப்படுகிறது.']
+  ].map(([t, v, bad, d]) => `<div class="kv"><span>${t}</span><b class="${bad ? 'no' : 'ok'}">${v}</b><p class="note" style="margin:6px 0 0">${d}</p></div>`).join('');
+
+  // transits
+  const tr = J.transits(pr.rasi, now);
+  $('goc').innerHTML = ['Sa', 'Ju', 'Ra', 'Ke'].map(k => {
+    const s = Math.floor(tr.planets[k].lon / 30), rel = ((s - pr.rasi + 12) % 12) + 1;
+    return kv(`${J.PL[k].ta} இப்போது`, `${J.RASI[s]} <span class="note">(ராசிக்கு ${rel}ம் இடம்)</span>`);
+  }).join('') + kv('சனி நிலை', tr.saniNote || 'ஏழரை / அஷ்டமச் சனி இல்லை') + kv('குரு பலம்', tr.guruGood ? '<span class="ok">குரு பலம் உண்டு</span>' : 'குரு பலம் குறைவு');
+  $('gocnote').textContent = `${J.fmtDate(now, tz)} நிலவரப்படி. குரு ராசிக்கு 2, 5, 7, 9, 11 இடங்களில் இருந்தால் "குரு பலம்" — திருமணம், சுப காரியங்களுக்கு உகந்தது.`;
+
+  // palan
+  $('pal').innerHTML = `<h3>${J.RASI[pr.rasi]} ராசி</h3><p>${RASI_TRAIT[pr.rasi]}</p>
+    <h3>${J.RASI[pr.lagna]} லக்னம்</h3><p>வெளிப்படும் சுபாவம்: ${RASI_TRAIT[pr.lagna]}</p>
+    <h3>${J.NAK[pr.nak]} நட்சத்திரம்</h3><p>${NAK_TRAIT[pr.nak]}</p>
+    ${curD ? `<h3>நடப்பு: ${J.PL[curD.lord].ta} தசை${curB ? `, ${J.PL[curB.lord].ta} புக்தி` : ''}</h3><p>${DASA_TRAIT[curD.lord]}${curB && curB.lord !== curD.lord ? ' புக்தியில்: ' + DASA_TRAIT[curB.lord] : ''} (${J.fmtDate(curD.end, tz)} வரை)</p>` : ''}`;
+  const L = LUCK[pr.rasiLord];
+  $('luck').innerHTML = [['அதிர்ஷ்ட எண்', L[0]], ['நிறம்', L[1]], ['கிழமை', L[2]], ['ரத்தினம்', L[3]], ['வழிபாடு', L[4]]].map(([a, b]) => kv(a, b)).join('');
+
+  // numerology
+  const n = h.num;
+  $('num').innerHTML = (n.name ? kv(`பெயர் எண் (மொத்தம் ${n.nameTotal})`, `${n.name} <span class="note">${NUM_TRAIT[n.name]}</span>`) : '') +
+    kv('பிறவி எண் (தேதி)', `${n.birth} <span class="note">${NUM_TRAIT[n.birth]}</span>`) + kv('விதி எண் (முழுத் தேதி)', `${n.destiny} <span class="note">${NUM_TRAIT[n.destiny]}</span>`) +
+    (n.name ? kv('பெயர் – விதி இணக்கம்', n.name === n.destiny || n.name === n.birth ? '<span class="ok">சிறப்பு</span>' : 'சாதாரணம்') : '');
+
+  // default porutham fill
+  const mine = `${pr.nak}-${pr.pada}`;
+  if (h.sex === 'F') $('gN').value = mine; else $('bN').value = mine;
+  match();
+}
+
+function match() {
+  const parse = v => { const [n, p] = v.split('-').map(Number); return { nak: n, rasi: Math.floor((n * 4 + p - 1) / 9) }; };
+  const r = J.porutham(parse($('gN').value), parse($('bN').value));
+  $('mscore').textContent = `${r.score} / 10`;
+  const v = !r.rajju ? 'ரஜ்ஜு பொருந்தவில்லை — பொதுவாக தவிர்க்கப்படும்' : !r.vedha ? 'வேதை உள்ளது — தவிர்க்கப்படும்' : r.score >= 7 ? 'உத்தமம் — நல்ல பொருத்தம்' : r.score >= 5 ? 'மத்திமம் — ஏற்கலாம்' : 'அதமம் — பொருத்தம் குறைவு';
+  $('mverdict').innerHTML = `<b class="${r.rajju && r.vedha && r.score >= 5 ? 'ok' : 'no'}">${v}</b>`;
+  $('mtab').tBodies[0].innerHTML = r.res.map(x => `<tr><td>${x.name}</td><td class="${x.ok ? 'ok' : 'no'}">${x.ok ? 'உண்டு' : 'இல்லை'}</td><td>${x.note}</td></tr>`).join('');
+}
+$('gN').addEventListener('change', match); $('bN').addEventListener('change', match);
+$('useG').addEventListener('click', () => { if (H) { $('gN').value = `${H.profile.nak}-${H.profile.pada}`; match(); } });
+$('useB').addEventListener('click', () => { if (H) { $('bN').value = `${H.profile.nak}-${H.profile.pada}`; match(); } });
+
+function readForm() {
+  const [y, m, d] = ($('dob').value || '').split('-').map(Number), [hh, mi] = ($('tob').value || '').split(':').map(Number);
+  const lat = parseFloat($('lat').value), lon = parseFloat($('lon').value), tz = parseFloat($('tz').value);
+  if (!y || isNaN(hh) || isNaN(lat) || isNaN(lon) || isNaN(tz)) return null;
+  const c = CITIES[$('city').value];
+  return { name: $('name').value.trim(), sex: $('sex').value, y, m, d, h: hh, mi, lat, lon, tz, place: c ? c[0] : `${lat.toFixed(2)}, ${lon.toFixed(2)}`, city: $('city').value };
+}
+function compute(inp) {
+  H = J.horoscope(inp); H.sex = inp.sex; H.num = J.numerology(inp.name, inp.y, inp.m, inp.d);
+  render();
+}
+function setForm(inp) {
+  $('name').value = inp.name || ''; $('sex').value = inp.sex || 'M';
+  $('dob').value = `${inp.y}-${String(inp.m).padStart(2, '0')}-${String(inp.d).padStart(2, '0')}`;
+  $('tob').value = `${String(inp.h).padStart(2, '0')}:${String(inp.mi).padStart(2, '0')}`;
+  $('city').value = inp.city ?? 'x'; $('lat').value = inp.lat; $('lon').value = inp.lon; $('tz').value = inp.tz;
+}
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } } };
+
+$('f').addEventListener('submit', e => {
+  e.preventDefault();
+  const inp = readForm();
+  if (!inp) { $('msg').textContent = 'தேதி, நேரம், ஊர் சரியாகக் கொடுக்கவும்.'; return; }
+  $('msg').textContent = ''; $('sample').textContent = '';
+  store.set('tj-last', inp); compute(inp);
+  if (innerWidth < 860) $('rasiChart').scrollIntoView({ behavior: 'smooth' });
+});
+function drawSaved() {
+  const list = store.get('tj-saved', []);
+  $('saved').innerHTML = list.length ? list.map((s, i) => `<button type="button" data-i="${i}">${esc(s.name || 'பெயரில்லை')} · ${s.d}-${s.m}-${s.y}</button>`).join('') + ' <button type="button" id="clr" class="ghost">அனைத்தையும் நீக்கு</button>' : '<span class="note">இன்னும் எதுவும் சேமிக்கவில்லை. மேலே "சேமி" அழுத்தவும்.</span>';
+}
+$('saved').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'clr') { store.set('tj-saved', []); drawSaved(); return; }
+  const s = store.get('tj-saved', [])[b.dataset.i]; if (s) { setForm(s); compute(s); scrollTo({ top: 0, behavior: 'smooth' }); }
+});
+$('save').addEventListener('click', () => {
+  const inp = readForm(); if (!inp) { $('msg').textContent = 'முதலில் விவரங்களை நிரப்பவும்.'; return; }
+  const list = store.get('tj-saved', []).filter(s => !(s.name === inp.name && s.y === inp.y && s.m === inp.m && s.d === inp.d));
+  list.unshift(inp); store.set('tj-saved', list.slice(0, 30)); drawSaved(); compute(inp);
+  $('msg').textContent = 'சேமிக்கப்பட்டது (இந்த உலாவியில் மட்டும்).';
+});
+$('copy').addEventListener('click', async () => {
+  if (!H) return;
+  const pr = H.profile, pc = H.panchang;
+  const t = [`${H.name || 'ஜாதகம்'} — ${J.fmtDate(H.birth, H.tz)} ${J.fmtTime(H.birth, H.tz)}, ${H.place}`,
+    `ராசி: ${J.RASI[pr.rasi]} | நட்சத்திரம்: ${J.NAK[pr.nak]} ${pr.pada}ம் பாதம் | லக்னம்: ${J.RASI[pr.lagna]}`,
+    `${pc.tYear} வருடம் ${pc.tMonth} ${pc.tDay}, ${pc.vaaram} | திதி: ${pc.tithi} | யோகம்: ${pc.yoga} | கரணம்: ${pc.karana}`,
+    ...ORDER.map(k => `${J.PL[k].ta}: ${J.RASI[H.planets[k].sign]} ${J.dms(H.planets[k].deg)} (${J.NAK[H.planets[k].nak.n]} ${H.planets[k].nak.pada})`),
+    `தசை இருப்பு: ${J.PL[H.dasa.first].ta} ${span(H.dasa.balance * 365.2425 * 86400000)}`].join('\n');
+  try { await navigator.clipboard.writeText(t); $('cmsg').textContent = 'நகலெடுக்கப்பட்டது.'; } catch (e) { $('cmsg').textContent = 'நகலெடுக்க முடியவில்லை.'; }
+});
+$('print').addEventListener('click', () => { try { window.print(); } catch (e) { } $('cmsg').textContent = 'அச்சு வசதி இங்கே இல்லையெனில், கோப்பைத் தனியாகத் திறந்து அச்சிடவும்.'; });
+
+// start: last used input, else a marked example
+const last = store.get('tj-last', null);
+const start = last || { name: 'Example', sex: 'M', y: 1990, m: 8, d: 15, h: 6, mi: 30, lat: 13.0827, lon: 80.2707, tz: 5.5, place: 'சென்னை', city: '0' };
+setForm(start); compute(start); drawSaved();
+if (!last) $('sample').textContent = 'மாதிரி ஜாதகம் காட்டப்படுகிறது — உங்கள் விவரங்களை நிரப்பி "ஜாதகம் கணி" அழுத்தவும்.';
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
