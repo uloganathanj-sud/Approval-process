@@ -289,5 +289,65 @@
     return { r, r2, score: Math.max(0, Math.min(5, score)), text };
   }
 
-  root.Palan = { SIGN_PALAN, HOUSE, KARAKA, housePalan, yogas, dasaPalan, marriage, relation, isBenefic, ROLE_DEFAULT };
+
+  /* ---------- எதிர்காலப் பலன் (வருடம் தோறும்) ---------- */
+  const JU_GOC = ['', 'இடமாற்றம், மன அழுத்தம், செலவு; ஆரோக்கியத்தில் கவனம்.', 'பணவரவு, குடும்ப மகிழ்ச்சி, சுப காரியங்கள் கைகூடும்.', 'முயற்சிகளில் தடை, பதவி / இட மாற்றம்; பொறுமை தேவை.',
+    'வீடு, உறவினர் விஷயங்களில் சிக்கல், மனக் கவலை.', 'குழந்தைகளால் மகிழ்ச்சி, புத்தி தெளிவு, பதவி உயர்வு, சுப காரியம்.', 'எதிரிகள், கடன், உடல்நல விஷயங்களில் கவனம்.',
+    'திருமணம், கூட்டுத் தொழில் நன்மை, பயணம், மகிழ்ச்சி.', 'தடைகள், வீண் அலைச்சல்; உடல்நலத்தில் கவனம்.', 'அதிர்ஷ்டம், தந்தை / பெரியோர் ஆதரவு, ஆன்மிகப் பயணம், செல்வ வளம்.',
+    'தொழிலில் மாற்றம், பணிச் சுமை; கௌரவத்தைக் காக்கவும்.', 'லாபம், வருமான உயர்வு, ஆசைகள் நிறைவேறும்.', 'சுப செலவுகள், தூரப் பயணம்; சேமிப்பில் கவனம்.'];
+  const SA_GOC = ['', 'ஜென்மச் சனி — உடல், மன அழுத்தம், பொறுப்புகள் அதிகம்.', 'பாதச் சனி — குடும்பத்தில் வாக்குவாதம், பணச் செலவு.', 'முயற்சியில் வெற்றி, தைரியம், வருமான உயர்வு.',
+    'அர்த்தாஷ்டமச் சனி — வீடு, தாய், வாகன விஷயங்களில் கவனம்.', 'குழந்தைகள், முதலீடுகளில் கவனம்; மனக் குழப்பம்.', 'எதிரிகளை வெல்லுதல், கடன் தீருதல், உடல்நலம் மேம்படும்.',
+    'கண்டகச் சனி — வாழ்க்கைத் துணை, கூட்டாளிகளுடன் புரிதல் தேவை.', 'அஷ்டமச் சனி — தடைகள்; உடல்நலம், பண விஷயங்களில் மிகுந்த கவனம்.', 'தந்தை, அதிர்ஷ்ட விஷயங்களில் தாமதம்; தர்ம காரியங்கள் நன்மை.',
+    'தொழிலில் உழைப்பு அதிகம், பொறுப்பு உயர்வு.', 'லாபம், நிலையான வருமானம், ஆசைகள் நிறைவேறும்.', 'விரயச் சனி — செலவு, தூக்கமின்மை, வெளியூர் அலைச்சல்.'];
+  const houseGood = (k, h) => {
+    const n = h.planets[k].house;
+    return isBenefic(k, h) ? [1, 2, 4, 5, 7, 9, 10, 11].includes(n) : [3, 6, 10, 11].includes(n);
+  };
+  function futureYears(h, count) {
+    const moon = h.planets.Mo.sign, y0 = new Date().getFullYear(), out = [];
+    for (let y = y0; y < y0 + count; y++) {
+      const ju = {}, sa = {};
+      for (let m = 0; m < 12; m++) {
+        const t = new Date(Date.UTC(y, m, 15)), s = J.slowSigns(t);
+        const a = rel(moon, s.Ju), b = rel(moon, s.Sa);
+        ju[a] = (ju[a] || 0) + 1; sa[b] = (sa[b] || 0) + 1;
+      }
+      const main = o => +Object.keys(o).sort((a, b) => o[b] - o[a])[0];
+      const jh = main(ju), sh = main(sa);
+      const ys = new Date(Date.UTC(y, 0, 1)), ye = new Date(Date.UTC(y + 1, 0, 1));
+      const periods = [];
+      for (const d of h.dasa.list) for (const b of d.bhukti) if (b.end > ys && b.start < ye && b.end > h.birth) periods.push({ d: d.lord, b: b.lord, start: b.start, end: b.end });
+      let score = 0;
+      score += [2, 5, 7, 9, 11].includes(jh) ? 2 : [1, 3, 4, 6, 8, 10, 12].includes(jh) ? -0.5 : 0;
+      score += [3, 6, 11].includes(sh) ? 2 : [1, 2, 4, 7, 8, 12].includes(sh) ? -1.5 : 0;
+      const mid = periods.find(p => new Date(Date.UTC(y, 6, 1)) >= p.start && new Date(Date.UTC(y, 6, 1)) < p.end) || periods[0];
+      if (mid) { score += houseGood(mid.d, h) ? 1 : -0.5; score += houseGood(mid.b, h) ? 1 : -0.5; }
+      const stars = Math.max(1, Math.min(5, Math.round(3 + score / 1.6)));
+      out.push({ year: y, age: y - h.birth.getUTCFullYear(), jh, sh, ju: JU_GOC[jh], sa: SA_GOC[sh], jhMulti: Object.keys(ju).length > 1, shMulti: Object.keys(sa).length > 1, periods, mid, stars });
+    }
+    return out;
+  }
+  function lifeStages(h) {
+    const by = h.birth.getUTCFullYear();
+    return h.dasa.list.map(d => ({ lord: d.lord, from: d.start.getUTCFullYear() - by, to: d.end.getUTCFullYear() - by, start: d.start, end: d.end, good: houseGood(d.lord, h), house: h.planets[d.lord].house }));
+  }
+
+  /* ---------- சிறந்த பொருத்த நட்சத்திரங்கள் ---------- */
+  function bestMatches(nak, pada, sex) {
+    const me = { nak, rasi: Math.floor((nak * 4 + pada - 1) / 9) }, seen = {}, good = [], avoid = [];
+    for (let n = 0; n < 27; n++) for (let p = 1; p <= 4; p++) {
+      const o = { nak: n, rasi: Math.floor((n * 4 + p - 1) / 9) }, key = n + '-' + o.rasi;
+      if (seen[key]) { seen[key].padas.push(p); continue; }
+      const r = sex === 'M' ? J.porutham(o, me) : J.porutham(me, o);
+      const ok = k => r.res.find(x => x.name.startsWith(k)).ok;
+      const w = r.score + (ok('ராசிப்') ? 0.4 : 0) + (ok('கணப்') ? 0.3 : 0) + (ok('யோனிப்') ? 0.2 : 0) + (ok('தின') ? 0.2 : 0);
+      const e = { nak: n, rasi: o.rasi, padas: [p], score: r.score, w, r, sameStar: n === nak };
+      seen[key] = e;
+      (r.rajju && r.vedha && !e.sameStar ? good : avoid).push(e);
+    }
+    good.sort((a, b) => b.w - a.w || a.nak - b.nak);
+    return { good, avoid };
+  }
+
+  root.Palan = { SIGN_PALAN, HOUSE, KARAKA, housePalan, yogas, dasaPalan, marriage, relation, isBenefic, ROLE_DEFAULT, futureYears, lifeStages, bestMatches };
 })(typeof window !== 'undefined' ? window : globalThis);

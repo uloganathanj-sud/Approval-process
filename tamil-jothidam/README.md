@@ -13,7 +13,8 @@ general predictions, planet-in-sign and planet-in-house predictions, yogas, dasa
 marriage timing (dasa–bhukti + Jupiter transit), numerology, 10-porutham marriage matching and a
 combined family horoscope (members' current periods, relationship harmony, remedies).
 
-- `palan.js` – prediction texts and rules (planet palan, yogas, marriage timing, family).
+- `palan.js` – prediction texts and rules (planet palan, yogas, marriage timing, yearly future palan, best-match stars, family).
+- Voice input: mic button fills name, gender, date, time and place from speech (Chrome Web Speech API, or the artifact dictation capability).
 - `build.py` – builds the single-file `YUKI-Jathaga-Kanippan.html`.
 - `astro.js` – calculation engine (uses `astronomy.min.js`, astronomy-engine 2.1.19, MIT).
 - Data stays in the browser; saved profiles use localStorage.

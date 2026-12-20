@@ -120,6 +120,23 @@ details table{border-radius:0}
 .rel{display:grid;grid-template-columns:minmax(0,14em) minmax(0,1fr);gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 .meter{height:12px;background:var(--soft);border-radius:999px;overflow:hidden;margin-bottom:6px}
 .meter i{display:block;height:100%;background:var(--gold2);border-radius:999px}
+/* voice */
+.voice{grid-column:1/-1;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#fbeedb;border-radius:12px;padding:10px 12px}
+.mic{background:#7a1019;color:#fff;display:inline-flex;align-items:center;gap:8px}
+.mic svg{width:20px;height:20px}
+.mic.on{background:#b3261e;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 8px #b3261e33}}
+@media(prefers-reduced-motion:reduce){.mic.on{animation:none}}
+.voice select{width:auto;min-height:40px}
+#heard{flex:1 1 100%;font-size:14px;color:#5a2a2c;margin:0}
+#heard:empty{display:none}
+.stars{color:var(--gold2);font-size:20px;letter-spacing:2px;white-space:nowrap}
+.yr{display:grid;grid-template-columns:7em minmax(0,1fr);gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}
+.yr.now{background:light-dark(#fff3d6,#2e1a08);border-radius:12px;padding-inline:12px}
+.yr h3{margin:0}
+.yr p{margin:4px 0 0;max-width:80ch}
+.best tbody tr{cursor:pointer}
+.best tbody tr:hover td{background:var(--soft)}
 footer{background:var(--red);color:#f7d9a8;font-size:14px}
 @media(max-width:900px){.mem{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:860px){.hero,.grid2{grid-template-columns:minmax(0,1fr)}}
@@ -144,6 +161,12 @@ footer{background:var(--red);color:#f7d9a8;font-size:14px}
       <h1>YUKI ஜாதக கணிப்பான்</h1>
       <p class="sub">பெயர், பிறந்த தேதி, நேரம், ஊர் கொடுத்து "ஜாதகம் கணி" அழுத்துங்கள். பிறகு கீழே உள்ள அட்டவணையில் தேவையான பக்கத்தைத் தொடுங்கள் — நேரடியாக அந்தப் பக்கம் திறக்கும்.</p>
       <form id="f">
+        <div class="voice" id="voiceBox">
+          <button type="button" class="mic" id="mic"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z"/></svg><span id="micT">பேசி நிரப்பு</span></button>
+          <select id="vlang" aria-label="பேச்சு மொழி"><option value="ta-IN">தமிழ்</option><option value="en-IN">English</option></select>
+          <span class="note" id="vhint">உதா: "பெயர் ரமேஷ், ஆண், 15 ஆகஸ்ட் 1990, காலை 6 மணி 30 நிமிடம், சென்னை"</span>
+          <p id="heard"></p>
+        </div>
         <label class="full">பெயர்<input id="name" autocomplete="off" placeholder="உதா: Ramesh / ரமேஷ்"></label>
         <label>பாலினம்<select id="sex"><option value="M">ஆண்</option><option value="F">பெண்</option></select></label>
         <label>பிறந்த தேதி<input id="dob" type="date" required></label>
@@ -225,6 +248,14 @@ footer{background:var(--red);color:#f7d9a8;font-size:14px}
   <div id="mar"></div>
 </div></section>
 
+<section class="view band" id="v-ethirkalam"><div class="wrap">
+  <h2>எதிர்காலப் பலன் — வருடம் தோறும்</h2>
+  <p class="note" style="margin-top:-8px">அடுத்த 12 ஆண்டுகள்: குரு, சனி கோசாரம் (ராசிக்கு), நடக்கும் தசா – புக்தி ஆகியவற்றை வைத்து ஒவ்வொரு வருடத்தின் பலன். நட்சத்திரக் குறி = அந்த வருடத்தின் பொதுவான நிலை (5 = மிகச் சிறப்பு).</p>
+  <div id="fut"></div>
+  <h3 style="margin-top:28px">வாழ்க்கைப் பயணம் — தசை வாரியாக</h3>
+  <div class="scroll"><table class="stack" id="life"><thead><tr><th>வயது</th><th>காலம்</th><th>தசை</th><th>பலன்</th><th>நிலை</th></tr></thead><tbody></tbody></table></div>
+</div></section>
+
 <section class="view band" id="v-dosham"><div class="wrap">
   <h2>தோஷ ஆய்வு</h2>
   <div class="grid2" id="dos"></div>
@@ -249,6 +280,17 @@ footer{background:var(--red);color:#f7d9a8;font-size:14px}
 
 <section class="view band" id="v-porutham"><div class="wrap">
   <h2>திருமணப் பொருத்தம் (10 பொருத்தம்)</h2>
+  <div class="card" style="margin-bottom:22px">
+    <h3>சிறந்த பொருத்தமுள்ள நட்சத்திரங்கள்</h3>
+    <p class="note">ஒருவரின் நட்சத்திரத்தைக் கொடுத்தால், அவருக்கு எந்த நட்சத்திரங்கள் சிறப்பாகப் பொருந்தும் என்று மதிப்பெண் வரிசையில் காட்டும். ரஜ்ஜு, வேதை பொருந்தாதவை தனியாகக் காட்டப்படும். வரிசையைத் தொட்டால் கீழே முழு விவரம் வரும்.</p>
+    <div class="match" style="margin-top:10px">
+      <label>நட்சத்திரம் – பாதம்<select id="bmN"></select></label>
+      <label>இவர்<select id="bmS"><option value="M">ஆண் (பெண் தேடுகிறோம்)</option><option value="F">பெண் (ஆண் தேடுகிறோம்)</option></select></label>
+    </div>
+    <div class="scroll" style="margin-top:12px"><table class="best stack" id="bmT"><thead><tr><th>வரிசை</th><th>நட்சத்திரம்</th><th>ராசி</th><th>பாதம்</th><th>மதிப்பெண்</th><th>நிலை</th></tr></thead><tbody></tbody></table></div>
+    <p class="note" id="bmAvoid"></p>
+  </div>
+  <h3>இருவர் பொருத்தம் — விவரம்</h3>
   <div class="match">
     <label>பெண் நட்சத்திரம் – பாதம்<select id="gN"></select></label>
     <label>ஆண் நட்சத்திரம் – பாதம்<select id="bN"></select></label>
@@ -1175,7 +1217,67 @@ return new kd(this.curr.time,a,b)};$jscomp.global.Object.defineProperties(H.prot
     return { r, r2, score: Math.max(0, Math.min(5, score)), text };
   }
 
-  root.Palan = { SIGN_PALAN, HOUSE, KARAKA, housePalan, yogas, dasaPalan, marriage, relation, isBenefic, ROLE_DEFAULT };
+
+  /* ---------- எதிர்காலப் பலன் (வருடம் தோறும்) ---------- */
+  const JU_GOC = ['', 'இடமாற்றம், மன அழுத்தம், செலவு; ஆரோக்கியத்தில் கவனம்.', 'பணவரவு, குடும்ப மகிழ்ச்சி, சுப காரியங்கள் கைகூடும்.', 'முயற்சிகளில் தடை, பதவி / இட மாற்றம்; பொறுமை தேவை.',
+    'வீடு, உறவினர் விஷயங்களில் சிக்கல், மனக் கவலை.', 'குழந்தைகளால் மகிழ்ச்சி, புத்தி தெளிவு, பதவி உயர்வு, சுப காரியம்.', 'எதிரிகள், கடன், உடல்நல விஷயங்களில் கவனம்.',
+    'திருமணம், கூட்டுத் தொழில் நன்மை, பயணம், மகிழ்ச்சி.', 'தடைகள், வீண் அலைச்சல்; உடல்நலத்தில் கவனம்.', 'அதிர்ஷ்டம், தந்தை / பெரியோர் ஆதரவு, ஆன்மிகப் பயணம், செல்வ வளம்.',
+    'தொழிலில் மாற்றம், பணிச் சுமை; கௌரவத்தைக் காக்கவும்.', 'லாபம், வருமான உயர்வு, ஆசைகள் நிறைவேறும்.', 'சுப செலவுகள், தூரப் பயணம்; சேமிப்பில் கவனம்.'];
+  const SA_GOC = ['', 'ஜென்மச் சனி — உடல், மன அழுத்தம், பொறுப்புகள் அதிகம்.', 'பாதச் சனி — குடும்பத்தில் வாக்குவாதம், பணச் செலவு.', 'முயற்சியில் வெற்றி, தைரியம், வருமான உயர்வு.',
+    'அர்த்தாஷ்டமச் சனி — வீடு, தாய், வாகன விஷயங்களில் கவனம்.', 'குழந்தைகள், முதலீடுகளில் கவனம்; மனக் குழப்பம்.', 'எதிரிகளை வெல்லுதல், கடன் தீருதல், உடல்நலம் மேம்படும்.',
+    'கண்டகச் சனி — வாழ்க்கைத் துணை, கூட்டாளிகளுடன் புரிதல் தேவை.', 'அஷ்டமச் சனி — தடைகள்; உடல்நலம், பண விஷயங்களில் மிகுந்த கவனம்.', 'தந்தை, அதிர்ஷ்ட விஷயங்களில் தாமதம்; தர்ம காரியங்கள் நன்மை.',
+    'தொழிலில் உழைப்பு அதிகம், பொறுப்பு உயர்வு.', 'லாபம், நிலையான வருமானம், ஆசைகள் நிறைவேறும்.', 'விரயச் சனி — செலவு, தூக்கமின்மை, வெளியூர் அலைச்சல்.'];
+  const houseGood = (k, h) => {
+    const n = h.planets[k].house;
+    return isBenefic(k, h) ? [1, 2, 4, 5, 7, 9, 10, 11].includes(n) : [3, 6, 10, 11].includes(n);
+  };
+  function futureYears(h, count) {
+    const moon = h.planets.Mo.sign, y0 = new Date().getFullYear(), out = [];
+    for (let y = y0; y < y0 + count; y++) {
+      const ju = {}, sa = {};
+      for (let m = 0; m < 12; m++) {
+        const t = new Date(Date.UTC(y, m, 15)), s = J.slowSigns(t);
+        const a = rel(moon, s.Ju), b = rel(moon, s.Sa);
+        ju[a] = (ju[a] || 0) + 1; sa[b] = (sa[b] || 0) + 1;
+      }
+      const main = o => +Object.keys(o).sort((a, b) => o[b] - o[a])[0];
+      const jh = main(ju), sh = main(sa);
+      const ys = new Date(Date.UTC(y, 0, 1)), ye = new Date(Date.UTC(y + 1, 0, 1));
+      const periods = [];
+      for (const d of h.dasa.list) for (const b of d.bhukti) if (b.end > ys && b.start < ye && b.end > h.birth) periods.push({ d: d.lord, b: b.lord, start: b.start, end: b.end });
+      let score = 0;
+      score += [2, 5, 7, 9, 11].includes(jh) ? 2 : [1, 3, 4, 6, 8, 10, 12].includes(jh) ? -0.5 : 0;
+      score += [3, 6, 11].includes(sh) ? 2 : [1, 2, 4, 7, 8, 12].includes(sh) ? -1.5 : 0;
+      const mid = periods.find(p => new Date(Date.UTC(y, 6, 1)) >= p.start && new Date(Date.UTC(y, 6, 1)) < p.end) || periods[0];
+      if (mid) { score += houseGood(mid.d, h) ? 1 : -0.5; score += houseGood(mid.b, h) ? 1 : -0.5; }
+      const stars = Math.max(1, Math.min(5, Math.round(3 + score / 1.6)));
+      out.push({ year: y, age: y - h.birth.getUTCFullYear(), jh, sh, ju: JU_GOC[jh], sa: SA_GOC[sh], jhMulti: Object.keys(ju).length > 1, shMulti: Object.keys(sa).length > 1, periods, mid, stars });
+    }
+    return out;
+  }
+  function lifeStages(h) {
+    const by = h.birth.getUTCFullYear();
+    return h.dasa.list.map(d => ({ lord: d.lord, from: d.start.getUTCFullYear() - by, to: d.end.getUTCFullYear() - by, start: d.start, end: d.end, good: houseGood(d.lord, h), house: h.planets[d.lord].house }));
+  }
+
+  /* ---------- சிறந்த பொருத்த நட்சத்திரங்கள் ---------- */
+  function bestMatches(nak, pada, sex) {
+    const me = { nak, rasi: Math.floor((nak * 4 + pada - 1) / 9) }, seen = {}, good = [], avoid = [];
+    for (let n = 0; n < 27; n++) for (let p = 1; p <= 4; p++) {
+      const o = { nak: n, rasi: Math.floor((n * 4 + p - 1) / 9) }, key = n + '-' + o.rasi;
+      if (seen[key]) { seen[key].padas.push(p); continue; }
+      const r = sex === 'M' ? J.porutham(o, me) : J.porutham(me, o);
+      const ok = k => r.res.find(x => x.name.startsWith(k)).ok;
+      const w = r.score + (ok('ராசிப்') ? 0.4 : 0) + (ok('கணப்') ? 0.3 : 0) + (ok('யோனிப்') ? 0.2 : 0) + (ok('தின') ? 0.2 : 0);
+      const e = { nak: n, rasi: o.rasi, padas: [p], score: r.score, w, r, sameStar: n === nak };
+      seen[key] = e;
+      (r.rajju && r.vedha && !e.sameStar ? good : avoid).push(e);
+    }
+    good.sort((a, b) => b.w - a.w || a.nak - b.nak);
+    return { good, avoid };
+  }
+
+  root.Palan = { SIGN_PALAN, HOUSE, KARAKA, housePalan, yogas, dasaPalan, marriage, relation, isBenefic, ROLE_DEFAULT, futureYears, lifeStages, bestMatches };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 </script>
@@ -1222,7 +1324,7 @@ const POS = [[0, 1], [0, 2], [0, 3], [1, 3], [2, 3], [3, 3], [3, 2], [3, 1], [3,
 const ORDER = ['La', 'Su', 'Mo', 'Ma', 'Me', 'Ju', 'Ve', 'Sa', 'Ra', 'Ke'];
 const PAGES = [
   ['kattam', 'ஜாதகக் கட்டம்', 'ராசி, நவாம்சக் கட்டங்கள்'], ['grahapalan', 'கிரகப் பலன்கள்', 'ஒவ்வொரு கிரகமும் இருக்கும் ராசி, வீட்டுக்கான பலன்', 1],
-  ['thirumanam', 'திருமணம் எப்போது?', 'திருமண காலம், வாழ்க்கைத் துணை, தாமதக் காரணங்கள்', 1], ['dasa', 'தசா புக்தி', 'தசை காலங்கள், அவற்றின் பலன்'],
+  ['thirumanam', 'திருமணம் எப்போது?', 'திருமண காலம், வாழ்க்கைத் துணை, தாமதக் காரணங்கள்', 1], ['ethirkalam', 'எதிர்காலப் பலன்', 'அடுத்த 12 ஆண்டு வருடப் பலன், வாழ்க்கைப் பயணம்', 1], ['dasa', 'தசா புக்தி', 'தசை காலங்கள், அவற்றின் பலன்'],
   ['palan', 'பொதுப் பலன்கள்', 'ராசி, லக்னம், நட்சத்திரப் பலன், அதிர்ஷ்டம்'], ['yogam', 'யோகங்கள்', 'கஜகேசரி, ராஜ யோகம் முதலியவை'],
   ['panchang', 'ஜனன பஞ்சாங்கம்', 'தமிழ் தேதி, திதி, யோகம், நாழிகை'], ['grahas', 'கிரக நிலை', 'பாகை, நட்சத்திரம், உச்சம் – நீசம்'],
   ['nakshatra', 'நட்சத்திர விவரம்', 'கணம், யோனி, ரஜ்ஜு, பெயர் எழுத்து'], ['dosham', 'தோஷம்', 'செவ்வாய், ராகு – கேது, கால சர்ப்பம்'],
@@ -1246,7 +1348,7 @@ addEventListener('hashchange', route);
 const cityOpts = CITIES.map((c, i) => `<option value="${i}">${c[0]}</option>`).join('') + '<option value="x">மற்ற ஊர் (கைமுறை)</option>';
 $('city').innerHTML = cityOpts;
 const nakOpts = J.NAK.flatMap((n, i) => [1, 2, 3, 4].map(p => `<option value="${i}-${p}">${n} – ${p}</option>`)).join('');
-$('gN').innerHTML = nakOpts; $('bN').innerHTML = nakOpts;
+$('gN').innerHTML = nakOpts; $('bN').innerHTML = nakOpts; $('bmN').innerHTML = nakOpts;
 $('city').addEventListener('change', () => {
   const c = CITIES[$('city').value]; if (!c) return;
   $('lat').value = c[1]; $('lon').value = c[2]; $('tz').value = c[3];
@@ -1338,6 +1440,7 @@ function render() {
     <div class="scroll"><table><thead><tr><th>புக்தி</th><th>தொடக்கம்</th><th>முடிவு</th></tr></thead><tbody>${d.bhukti.filter(b => b.end > h.birth).map(b => `<tr class="${b === curB ? 'cur' : ''}"><td>${J.PL[d.lord].ab} / ${J.PL[b.lord].ta}</td><td>${J.fmtDate(b.start < h.birth ? h.birth : b.start, tz)}</td><td>${J.fmtDate(b.end, tz)}</td></tr>`).join('')}</tbody></table></div></details>`).join('');
 
   renderMarriage(h);
+  renderFuture(h);
 
   // தோஷம்
   const ch = h.doshams.chevvai, hasCh = ch.lagna || ch.moon;
@@ -1375,8 +1478,41 @@ function render() {
 
   const mine = `${pr.nak}-${pr.pada}`;
   if (h.sex === 'F') $('gN').value = mine; else $('bN').value = mine;
-  match();
+  $('bmN').value = mine; $('bmS').value = h.sex || 'M';
+  match(); best();
 }
+
+function renderFuture(h) {
+  const ys = PA.futureYears(h, 12), now = new Date().getFullYear();
+  const st = n => '★'.repeat(n) + '☆'.repeat(5 - n);
+  $('fut').innerHTML = ys.map(y => {
+    const per = y.periods.map(p => `${J.PL[p.d].ta} தசை – ${J.PL[p.b].ta} புக்தி (${J.fmtDate(p.start < h.birth ? h.birth : p.start, h.tz).slice(3)} முதல்)`).join('; ');
+    const mid = y.mid ? `${J.PL[y.mid.b].ta} புக்தி: ${DASA_TRAIT[y.mid.b]} ${PA.housePalan(y.mid.b, h).theme} விஷயங்கள் முக்கியமாகும்.` : '';
+    return `<div class="yr${y.year === now ? ' now' : ''}"><div><h3>${y.year}</h3><span class="note">${y.age} வயது</span><div class="stars" aria-label="${y.stars} / 5">${st(y.stars)}</div></div>
+      <div><p><b>குரு ராசிக்கு ${y.jh}ம் இடம்${y.jhMulti ? ' (வருட நடுவில் மாறும்)' : ''}:</b> ${y.ju}</p>
+      <p><b>சனி ராசிக்கு ${y.sh}ம் இடம்${y.shMulti ? ' (வருட நடுவில் மாறும்)' : ''}:</b> ${y.sa}</p>
+      <p><b>தசா புக்தி:</b> ${mid}</p><p class="note">${per}</p></div></div>`;
+  }).join('');
+  $('life').tBodies[0].innerHTML = PA.lifeStages(h).map(d => {
+    const nowD = new Date() >= d.start && new Date() < d.end;
+    return `<tr class="${nowD ? 'cur' : ''}"><td>${Math.max(0, d.from)} – ${d.to}</td><td>${d.start.getUTCFullYear()} – ${d.end.getUTCFullYear()}</td><td><b>${J.PL[d.lord].ta}</b></td><td>${DASA_TRAIT[d.lord]} (${d.house}ம் வீடு: ${PA.HOUSE[d.house]})</td><td class="${d.good ? 'ok' : ''}">${d.good ? 'நல்ல காலம்' : 'கலவையான காலம்'}${nowD ? ' — நடப்பு' : ''}</td></tr>`;
+  }).join('');
+}
+
+function best() {
+  const [n, p] = $('bmN').value.split('-').map(Number), sex = $('bmS').value;
+  const r = PA.bestMatches(n, p, sex);
+  const lvl = s => s >= 8 ? ['உத்தமம்', 'ok'] : s >= 6 ? ['நல்லது', 'ok'] : s >= 5 ? ['மத்திமம்', ''] : ['குறைவு', 'no'];
+  $('bmT').tBodies[0].innerHTML = r.good.map((e, i) => { const l = lvl(e.score); return `<tr data-n="${e.nak}" data-p="${e.padas[0]}"><td>${i + 1}</td><td><b>${J.NAK[e.nak]}</b></td><td>${J.RASI[e.rasi]}</td><td>${e.padas.join(', ')}</td><td>${e.score} / 10</td><td class="${l[1]}">${l[0]}</td></tr>`; }).join('');
+  $('bmAvoid').textContent = 'தவிர்க்க வேண்டியவை (ரஜ்ஜு / வேதை தோஷம் அல்லது ஒரே நட்சத்திரம்): ' + [...new Set(r.avoid.map(e => J.NAK[e.nak]))].join(', ');
+}
+$('bmN').addEventListener('change', best); $('bmS').addEventListener('change', best);
+$('bmT').addEventListener('click', e => {
+  const tr = e.target.closest('tr[data-n]'); if (!tr) return;
+  const other = `${tr.dataset.n}-${tr.dataset.p}`, me = $('bmN').value;
+  if ($('bmS').value === 'M') { $('bN').value = me; $('gN').value = other; } else { $('gN').value = me; $('bN').value = other; }
+  match(); $('mscore').scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
 
 function renderMarriage(h) {
   const m = PA.marriage(h), P = h.planets, now = new Date();
@@ -1415,6 +1551,108 @@ function verdict(r) {
 $('gN').addEventListener('change', match); $('bN').addEventListener('change', match);
 $('useG').addEventListener('click', () => { if (H) { $('gN').value = `${H.profile.nak}-${H.profile.pada}`; match(); } });
 $('useB').addEventListener('click', () => { if (H) { $('bN').value = `${H.profile.nak}-${H.profile.pada}`; match(); } });
+
+
+/* ---------- பேசி நிரப்பு (voice input) ---------- */
+const CITY_EN = ['chennai madras', 'coimbatore kovai', 'madurai', 'trichy tiruchirappalli tiruchi', 'salem', 'tirunelveli nellai', 'erode', 'tiruppur tirupur', 'vellore', 'thanjavur tanjore', 'thoothukudi tuticorin', 'nagercoil', 'kumbakonam', 'kanchipuram kanchi', 'dindigul', 'cuddalore', 'pondicherry puducherry', 'karur', 'namakkal', 'ramanathapuram', 'sivaganga', 'virudhunagar', 'theni', 'pudukkottai', 'nagapattinam', 'tiruvannamalai', 'villupuram', 'krishnagiri', 'dharmapuri', 'ooty udhagamandalam', 'bangalore bengaluru', 'hyderabad', 'mumbai bombay', 'delhi', 'kolkata calcutta', 'trivandrum thiruvananthapuram', 'kochi cochin', 'colombo', 'jaffna', 'singapore', 'kuala lumpur', 'dubai', 'london', 'new york', 'toronto', 'san francisco', 'sydney', 'melbourne'];
+const CITY_TA_ALT = { 0: ['மெட்ராஸ்'], 1: ['கோவை'], 3: ['திருச்சிராப்பள்ளி'], 5: ['நெல்லை'], 16: ['பாண்டிச்சேரி', 'புதுவை'], 30: ['பெங்களூர்', 'பெங்களூரு'] };
+const MON = [['ஜன', 'jan'], ['பிப்', 'feb'], ['மார்ச்', 'mar'], ['ஏப்', 'apr'], ['மே', 'may'], ['ஜூன்', 'june', 'jun'], ['ஜூலை', 'july', 'jul'], ['ஆக', 'aug'], ['செப்', 'sep'], ['அக்', 'oct'], ['நவ', 'nov'], ['டிச', 'dec']];
+const TA_NUM = { 'ஒன்று': 1, 'ஒரு': 1, 'இரண்டு': 2, 'ரெண்டு': 2, 'மூன்று': 3, 'நான்கு': 4, 'நாலு': 4, 'ஐந்து': 5, 'அஞ்சு': 5, 'ஆறு': 6, 'ஏழு': 7, 'எட்டு': 8, 'ஒன்பது': 9, 'பத்து': 10, 'பதினொன்று': 11, 'பதினொரு': 11, 'பன்னிரண்டு': 12, 'பனிரெண்டு': 12, 'பதினைந்து': 15, 'இருபது': 20, 'முப்பது': 30, 'நாற்பது': 40, 'நாப்பது': 40, 'ஐம்பது': 50, 'அரை': 30, 'கால்': 15 };
+function parseSpeech(raw) {
+  let t = ' ' + raw.toLowerCase().replace(/[,.;]/g, ' , ') + ' ';
+  for (const w in TA_NUM) t = t.replace(new RegExp('(^|\\s)' + w + '(?=\\s|மணி)', 'g'), '$1' + TA_NUM[w] + ' ');
+  const out = {};
+  if (/பெண்|female|girl|woman|lady/.test(t)) out.sex = 'F'; else if (/ஆண்|\bmale\b|\bboy\b|\bman\b/.test(t)) out.sex = 'M';
+  // place
+  CITIES.forEach((c, i) => {
+    if (out.city != null) return;
+    const names = [c[0], ...(CITY_TA_ALT[i] || []), ...CITY_EN[i].split(' ').filter(x => x.length > 3), CITY_EN[i]];
+    if (names.some(n => t.includes(n.toLowerCase()))) out.city = i;
+  });
+  // time
+  let tm = t.match(/(\d{1,2})\s*[:.]\s*(\d{2})\s*(am|pm|a\s?m|p\s?m)?/) || t.match(/(\d{1,2})\s*மணி\s*(?:(\d{1,2})\s*(?:நிமிட\S*)?)?/) || t.match(/(\d{1,2})\s*(am|pm|a\s?m|p\s?m|o'?clock)/) || t.match(/(?:அதிகாலை|காலை|மாலை|மதியம்|இரவு|ராத்திரி|morning|evening|night|afternoon)\s*(\d{1,2})(?:\s+(\d{2})(?!\d))?/);
+  if (tm) {
+    let hh = +tm[1], mm = tm[2] && /^\d+$/.test(tm[2]) ? +tm[2] : 0;
+    const pre = t.slice(Math.max(0, tm.index - 25), tm.index + tm[0].length + 12);
+    const pm = /pm|p\s?m|மாலை|சாயங்காலம்|மதியம்|பிற்பகல்|evening|afternoon|night|இரவு|ராத்திரி/.test(pre), am = /am|a\s?m|காலை|அதிகாலை|morning|விடியற்காலை/.test(pre);
+    if (/மதியம்|பிற்பகல்|afternoon/.test(pre) && hh < 12) hh = hh <= 5 || hh === 12 ? (hh === 12 ? 12 : hh + 12) : hh;
+    else if (/இரவு|ராத்திரி|night/.test(pre)) { if (hh >= 6 && hh < 12) hh += 12; else if (hh === 12) hh = 0; }
+    else if (pm && hh < 12) hh += 12; else if (am && hh === 12) hh = 0;
+    if (/அரை/.test(raw) && !tm[2]) mm = 30;
+    if (hh < 24 && mm < 60) out.time = [hh, mm];
+    t = t.replace(tm[0], ' , ');
+  }
+  // date
+  let y, m, d, dm = t.match(/(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{4})/);
+  if (dm) { d = +dm[1]; m = +dm[2]; y = +dm[3]; }
+  else {
+    const yr = t.match(/(19|20)\d{2}/); if (yr) y = +yr[0];
+    const words = t.split(/\s+/);
+    let mi = -1;
+    words.forEach((w, i) => { if (mi < 0) { const k = MON.findIndex(a => a.some(p => (p === 'மே' || p === 'may') ? w === p : w.startsWith(p))); if (k >= 0) { mi = i; m = k + 1; } } });
+    if (mi >= 0) {
+      const near = [words[mi - 1], words[mi + 1], words[mi - 2]].map(w => w && w.match(/^(\d{1,2})(?:st|nd|rd|th|ம்|ஆம்)?$/)).find(x => x && +x[1] >= 1 && +x[1] <= 31);
+      if (near) d = +near[1];
+    } else if (y) {
+      const nums = t.replace(String(y), ' ').match(/\b\d{1,2}\b/g);
+      if (nums && nums.length >= 2) { d = +nums[0]; m = +nums[1]; }
+    }
+  }
+  if (y && m >= 1 && m <= 12 && d >= 1 && d <= 31) out.date = [y, m, d];
+  // name
+  const nm = raw.match(/(?:என்\s*)?(?:பெயர்|பேர்|name\s*is|name)\s*[:\-]?\s*([^\d,.]+?)(?=\s*(?:,|\.|\d|பிறந்த|born|ஆண்|பெண்|male|female|$))/i);
+  if (nm) out.name = nm[1].replace(/\s+(ஆண்|பெண்|male|female)$/i, '').trim();
+  else {
+    const first = raw.split(/[,.\d]/)[0].trim();
+    if (first && first.split(/\s+/).length <= 3 && out.city == null || (first && !CITIES.some(c => first.includes(c[0])) && first.split(/\s+/).length <= 3)) out.name = first;
+  }
+  if (out.name) out.name = out.name.replace(/^(என்|my)\s+/i, '').replace(/\s*(ஆண்|பெண்)\s*$/, '').trim();
+  return out;
+}
+window.applySpeech = applySpeech;
+function applySpeech(text) {
+  if (!text.trim()) return;
+  const r = parseSpeech(text), got = [];
+  if (r.name) { $('name').value = r.name; got.push('பெயர்'); }
+  if (r.sex) { $('sex').value = r.sex; got.push('பாலினம்'); }
+  if (r.date) { const [y, m, d] = r.date; $('dob').value = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`; got.push('தேதி'); }
+  if (r.time) { $('tob').value = `${String(r.time[0]).padStart(2, '0')}:${String(r.time[1]).padStart(2, '0')}`; got.push('நேரம்'); }
+  if (r.city != null) { $('city').value = r.city; $('city').dispatchEvent(new Event('change')); got.push('ஊர்'); }
+  for (const id of ['name', 'sex', 'dob', 'tob', 'city']) $(id).dispatchEvent(new Event('input', { bubbles: true }));
+  $('heard').textContent = `கேட்டது: "${text.trim()}" — ${got.length ? 'நிரப்பப்பட்டது: ' + got.join(', ') + '. சரிபார்த்து "ஜாதகம் கணி" அழுத்தவும்.' : 'எதையும் புரிந்துகொள்ள முடியவில்லை, மீண்டும் பேசவும் அல்லது தட்டச்சு செய்யவும்.'}`;
+}
+{
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let dict = null, rec = null, listening = false, heard = '', partial = '';
+  const setBtn = on => { listening = on; $('mic').classList.toggle('on', on); $('micT').textContent = on ? 'நிறுத்து' : 'பேசி நிரப்பு'; };
+  const show = () => { $('heard').textContent = 'கேட்கிறது: ' + (heard + ' ' + partial).trim(); };
+  const hideMic = () => { $('mic').hidden = true; $('vlang').hidden = true; $('vhint').textContent = 'இந்த உலாவியில் பேச்சு வசதி இல்லை — Chrome-இல் திறந்தால் mic பொத்தான் வரும். தட்டச்சு செய்யவும்.'; };
+  if (!SR && !window.claude?.use) hideMic();
+  if (window.claude?.use) {
+    $('vlang').hidden = true;
+    claude.use('dictation').then(d => {
+      dict = d;
+      if (!d) { if (!SR || window.parent !== window) hideMic(); else $('vlang').hidden = false; return; }
+      d.onPartial(({ text }) => { partial = text; show(); });
+      d.onFinal(({ text }) => { heard += ' ' + text; partial = ''; show(); });
+      d.onState(({ state }) => { if (state === 'listening') setBtn(true); else if (listening) { setBtn(false); applySpeech(heard + ' ' + partial); } });
+    }).catch(() => { });
+  }
+  $('mic').addEventListener('click', () => {
+    if (listening) { if (dict) dict.stop().catch(() => { }); else if (rec) rec.stop(); return; }
+    heard = ''; partial = '';
+    if (dict) {
+      dict.start().catch(e => { setBtn(false); $('heard').textContent = String(e && (e.message || e)).includes('not_granted') ? 'Mic அனுமதி இல்லை — தட்டச்சு செய்யவும்.' : 'பேச்சு வசதியைத் தொடங்க முடியவில்லை.'; });
+      setBtn(true); show(); return;
+    }
+    if (!SR) return;
+    rec = new SR(); rec.lang = $('vlang').value; rec.interimResults = true; rec.continuous = true;
+    rec.onresult = e => { heard = ''; partial = ''; for (const r of e.results) { if (r.isFinal) heard += ' ' + r[0].transcript; else partial += r[0].transcript; } show(); };
+    rec.onerror = e => { $('heard').textContent = e.error === 'not-allowed' ? 'Mic அனுமதி இல்லை — உலாவியில் mic-ஐ அனுமதிக்கவும் அல்லது தட்டச்சு செய்யவும்.' : 'பேச்சு பிழை: ' + e.error + (e.error === 'network' ? ' (இணைய இணைப்பு தேவை)' : ''); };
+    rec.onend = () => { setBtn(false); applySpeech(heard + ' ' + partial); };
+    try { rec.start(); setBtn(true); show(); } catch (e) { setBtn(false); }
+  });
+}
 
 /* ---------- main form ---------- */
 function readForm() {
