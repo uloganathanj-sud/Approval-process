@@ -91,6 +91,11 @@
     out.Ke = { lon: norm(ra + 180), speed: -0.053, retro: true };
     return { planets: out, ayanamsa: ay };
   }
+  /* sidereal signs of the slow planets (for transit timing) */
+  function slowSigns(date) {
+    const ay = lahiri(jdOf(date));
+    return { Ju: Math.floor(norm(tropical('Jupiter', date) - ay) / 30), Sa: Math.floor(norm(tropical('Saturn', date) - ay) / 30) };
+  }
   const sunSid = date => norm(tropical('Sun', date) - lahiri(jdOf(date)));
 
   /* ---------- Helpers ---------- */
@@ -321,7 +326,7 @@
 
   const api = {
     RASI, RASI_EN, PL, RASI_LORD, NAK, DASA_ORDER, DASA_YEARS, GANA_N, NADI_N, RAJJU_N, TMONTH, WEEKDAY,
-    lahiri, horoscope, transits, porutham, numerology, dms, fmtTime, fmtDate, nakOf, siderealPlanets, ascendant
+    lahiri, slowSigns, DIGNITY, FRIENDS, horoscope, transits, porutham, numerology, dms, fmtTime, fmtDate, nakOf, siderealPlanets, ascendant
   };
   root.Jothidam = api;
   if (typeof module !== 'undefined') module.exports = api;
