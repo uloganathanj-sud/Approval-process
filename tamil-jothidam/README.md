@@ -18,3 +18,9 @@ combined family horoscope (members' current periods, relationship harmony, remed
 - `build.py` – builds the single-file `YUKI-Jathaga-Kanippan.html`.
 - `astro.js` – calculation engine (uses `astronomy.min.js`, astronomy-engine 2.1.19, MIT).
 - Data stays in the browser; saved profiles use localStorage.
+
+## Android app
+
+`YUKI-Jathagam.apk` is the same app in an Android WebView (works offline; mic uses the phone's
+speech recogniser). Rebuild with `android/build_apk.sh` (no Gradle needed; see the script for the
+Ubuntu packages). The signing keystore is not committed: app updates must be signed with the same key.
