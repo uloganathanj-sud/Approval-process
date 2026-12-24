@@ -35,7 +35,7 @@ Needs Node 20 or newer; there is nothing to install. The account is saved in `da
 Looks at NSE's Nifty 500 (`nifty500.js`) and lists up to 10 stocks that are among the day's 50 biggest risers, above their average price of the day, in a long rise (price above the 50-day average, that above the 200-day one), with yearly sales and profit both up.
 
 - **Tested on 60 days (28 Sep to 24 Dec 2026):** buying at 10:15 and selling at 15:20 made money in 45% of 413 picks, -0.08% each on average after 0.1% costs. Any stock at random: 41%, -0.17%. So this is for practice, not a signal, and auto trading does not use it.
-- **Search for something better:** simple rules and a learned model used only the first 39 days, then were checked on the last 20. No rule made money on more than 49% of its picks there. Picks the model called at least 65% sure came true 59% of the time, but fell on only 5 days, 4 of them losing. It was never 80% sure of a rise by the close.
+- **Search for something better:** simple rules and a learned model used only the first 39 days, then were checked on the last 20. The simple rules made money on 42-49% of their picks there, and the rule above on 46-52% depending on the hour. Picks the model called at least 65% sure came true 59% of the time, but fell on only 5 days, 4 of them losing. It was never 80% sure of a rise by the close.
 - **Live score:** the first list between 09:45 and 14:00 each day is saved unchanged and compared with the price at about 15:15.
 
 ## Auto trading (practice money)
