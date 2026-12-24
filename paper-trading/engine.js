@@ -14,8 +14,15 @@ export function newAccount(cash = START_CASH) {
 
 export const istDate = (t) => new Date(t + 5.5 * 3600e3).toISOString().slice(0, 10);
 
-// Approximate NSE equity-delivery charges with a zero-brokerage broker.
-export function charges(side, value) {
+// Commodities (symbols ending .MC) trade 09:00-23:30, shares 09:15-15:30, both Monday to Friday.
+const isMcx = (symbol) => typeof symbol === 'string' && symbol.endsWith('.MC');
+
+// Approximate charges: NSE equity delivery with a zero-brokerage broker, or MCX futures at up to ₹20 an order.
+export function charges(side, value, symbol) {
+  if (isMcx(symbol)) {
+    const fees = Math.min(20, value * 0.0003) + value * 0.000022;
+    return r2(fees * 1.18 + (side === 'SELL' ? value * 0.0001 : value * 0.00002));
+  }
   const stt = value * 0.001;
   const exchange = value * 0.0000297;
   const sebi = value * 0.000001;
@@ -23,25 +30,25 @@ export function charges(side, value) {
   return r2(stt + exchange + sebi + stamp + (exchange + sebi) * 0.18);
 }
 
-const buyCost = (qty, price) => r2(qty * price + charges('BUY', qty * price));
+const buyCost = (qty, price, symbol) => r2(qty * price + charges('BUY', qty * price, symbol));
 const pending = (a) => a.orders.filter((o) => o.status === 'PENDING');
 export const reservedCash = (a) =>
-  r2(pending(a).filter((o) => o.side === 'BUY').reduce((s, o) => s + buyCost(o.qty, o.limit), 0));
+  r2(pending(a).filter((o) => o.side === 'BUY').reduce((s, o) => s + buyCost(o.qty, o.limit, o.symbol), 0));
 export const reservedQty = (a, symbol) =>
   pending(a).filter((o) => o.side === 'SELL' && o.symbol === symbol).reduce((s, o) => s + o.qty, 0);
 
-// Open means: weekday, 09:15-15:30 IST, and a trade in the last 20 minutes.
+// Open means: weekday, trading hours in IST, and a trade in the last 20 minutes.
 // The freshness test also covers exchange holidays without a holiday list.
 export function isLive(quote, now) {
   const ist = new Date(now + 5.5 * 3600e3);
   const mins = ist.getUTCHours() * 60 + ist.getUTCMinutes();
   const weekday = ist.getUTCDay() >= 1 && ist.getUTCDay() <= 5;
-  return weekday && mins >= 555 && mins < 930 && now - quote.time < 20 * 60e3;
+  return weekday && (isMcx(quote.symbol) ? mins >= 540 && mins < 1410 : mins >= 555 && mins < 930) && now - quote.time < 20 * 60e3;
 }
 
 function fill(a, order, price, now) {
   const value = r2(order.qty * price);
-  const fee = charges(order.side, value);
+  const fee = charges(order.side, value, order.symbol);
   if (order.side === 'BUY') {
     const h = a.holdings[order.symbol] ?? { qty: 0, cost: 0 };
     a.holdings[order.symbol] = { qty: h.qty + order.qty, cost: r2(h.cost + value + fee) };
@@ -70,12 +77,12 @@ export function placeOrder(a, { symbol, side, type, qty, limit }, quote, now) {
 
   if (side === 'BUY') {
     if (a.day?.halted && a.day.date === istDate(now)) throw new OrderError('Daily loss limit reached: no more buying today. You can still sell.');
-    const need = buyCost(qty, type === 'LIMIT' ? limit : quote.price);
+    const need = buyCost(qty, type === 'LIMIT' ? limit : quote.price, symbol);
     const free = r2(a.cash - reservedCash(a));
     if (need > free) throw new OrderError(`Not enough cash: this needs ₹${need.toFixed(2)} and ₹${free.toFixed(2)} is free.`);
   } else {
     const free = (a.holdings[symbol]?.qty ?? 0) - reservedQty(a, symbol);
-    if (qty > free) throw new OrderError(`You have ${free} shares free to sell. Short selling is not supported.`);
+    if (qty > free) throw new OrderError(`You have ${free} free to sell. Short selling is not supported.`);
   }
   const order = { id: a.nextId++, symbol, side, type, qty, limit: type === 'LIMIT' ? limit : null, status: 'PENDING', createdAt: now };
   a.orders.unshift(order);

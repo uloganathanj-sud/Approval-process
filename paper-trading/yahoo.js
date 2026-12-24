@@ -2,7 +2,41 @@
 const RANGES = { '1d': '5m', '5d': '15m', '1mo': '1d', '6mo': '1d', '1y': '1d', '5y': '1wk' };
 
 export const isStock = (s) => typeof s === 'string' && /^[A-Z0-9&-]{1,20}\.(NS|BO)$/.test(s);
-export const isIndex = (s) => s === '^NSEI' || s === '^BSESN';
+export const INDICES = ['^NSEI', '^BSESN', '^NSEBANK', '^CNXIT'];
+export const isIndex = (s) => INDICES.includes(s);
+
+// MCX has no free feed. These are the world futures prices turned into rupees for the unit India uses.
+// MCX prices also carry import duty and other costs, so they differ from these.
+export const COMMODITIES = {
+  'GOLD.MC': { source: 'GC=F', times: 1 / 31.1034768, name: 'Gold, 1 g' }, // quoted per troy ounce
+  'SILVER.MC': { source: 'SI=F', times: 100 / 31.1034768, name: 'Silver, 100 g' },
+  'CRUDEOIL.MC': { source: 'CL=F', times: 1, name: 'Crude oil, 1 barrel' },
+  'NATGAS.MC': { source: 'NG=F', times: 1, name: 'Natural gas, 1 mmBtu' },
+  'COPPER.MC': { source: 'HG=F', times: 1 / 0.45359237, name: 'Copper, 1 kg' }, // quoted per pound
+};
+export const isCommodity = (s) => Object.prototype.hasOwnProperty.call(COMMODITIES, s);
+export const RUPEES = 'INR=X';
+export const sourceOf = (s) => (isCommodity(s) ? COMMODITIES[s].source : s);
+
+// The rupee rate at each time: the last one known by then.
+function rateAt(points) {
+  let i = 0;
+  return (t) => { while (i + 1 < points.length && points[i + 1][0] <= t) i++; return points[i][1]; };
+}
+const r2 = (n) => Math.round(n * 100) / 100;
+
+export function chartInRupees(c, fx, symbol) {
+  const { times, name } = COMMODITIES[symbol], rate = rateAt(fx.points.length ? fx.points.map((p) => [p[0], p[4]]) : [[0, fx.quote.price]]);
+  const prevRate = fx.quote.prev ?? fx.quote.price;
+  return {
+    quote: { symbol, name, price: r2(c.quote.price * times * fx.quote.price), prev: c.quote.prev == null ? null : r2(c.quote.prev * times * prevRate), time: c.quote.time },
+    points: c.points.map(([t, ...p]) => { const k = rate(t) * times; return [t, ...p.map((n) => r2(n * k))]; }),
+  };
+}
+export function candlesInRupees(list, fx, symbol) {
+  const rate = rateAt(fx.map((d) => [d.t, d.c])), { times } = COMMODITIES[symbol];
+  return list.map((d) => { const k = rate(d.t) * times; return { t: d.t, o: r2(d.o * k), h: r2(d.h * k), l: r2(d.l * k), c: r2(d.c * k) }; });
+}
 
 export function chartPath(symbol, range) {
   if (!RANGES[range]) throw new Error('Unknown range');
@@ -33,7 +67,7 @@ export function readCandles(body, symbol) {
   const r = body?.chart?.result?.[0], q = r?.indicators?.quote?.[0];
   if (!q) throw new Error(`No history for ${symbol}`);
   const now = new Date(Date.now() + 5.5 * 3600e3);
-  const today = Math.floor(now / 86400e3), ended = now.getUTCHours() * 60 + now.getUTCMinutes() >= 945;
+  const today = Math.floor(now / 86400e3), ended = isStock(symbol) && now.getUTCHours() * 60 + now.getUTCMinutes() >= 945;
   const data = (r.timestamp ?? []).map((t, i) => ({ t: t * 1000, o: q.open[i], h: q.high[i], l: q.low[i], c: q.close[i] }))
     .filter((d) => [d.o, d.h, d.l, d.c].every((n) => Number.isFinite(n) && n > 0))
     .filter((d) => ended || Math.floor((d.t + 5.5 * 3600e3) / 86400e3) < today);

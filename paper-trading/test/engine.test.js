@@ -42,7 +42,7 @@ test('waiting sell orders reserve shares and cancelling frees them', () => {
   const a = newAccount();
   placeOrder(a, order(), q(100), OPEN);
   const o = placeOrder(a, order({ side: 'SELL', type: 'LIMIT', limit: 120 }), q(100), OPEN);
-  assert.throws(() => placeOrder(a, order({ side: 'SELL', qty: 1 }), q(100), OPEN), /0 shares free/);
+  assert.throws(() => placeOrder(a, order({ side: 'SELL', qty: 1 }), q(100), OPEN), /0 free/);
   cancelOrder(a, o.id, OPEN);
   assert.throws(() => cancelOrder(a, o.id, OPEN), /not waiting/);
   assert.equal(placeOrder(a, order({ side: 'SELL' }), q(100), OPEN).status, 'FILLED');

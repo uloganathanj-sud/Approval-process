@@ -53,7 +53,11 @@ export function api(json) {
 
 function marketHours() {
   const t = new Date(Date.now() + 5.5 * 3600e3), m = t.getUTCHours() * 60 + t.getUTCMinutes();
-  return t.getUTCDay() >= 1 && t.getUTCDay() <= 5 && m >= 555 && m <= 932;
+  if (t.getUTCDay() < 1 || t.getUTCDay() > 5) return false;
+  if (m >= 555 && m <= 932) return true;
+  if (m < 540 || m > 1412) return false;
+  app.open(load(), save);
+  return app.late();
 }
 
 // Every minute: limit orders, stops, targets, alerts and auto trading, with the page closed too.

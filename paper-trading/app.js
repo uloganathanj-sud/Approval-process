@@ -3,7 +3,7 @@
 // Keep them simple: "await call(...)" and "async (...) =>" only, with no Promise functions.
 import * as market from './market.js';
 import * as engine from './engine.js';
-import { isStock, isIndex } from './yahoo.js';
+import { INDICES, COMMODITIES, isStock, isIndex, isCommodity } from './yahoo.js';
 import { analyse, overall, rank } from './analysis.js';
 import { newAuto, setAuto, answer, manage, enter } from './auto.js';
 import { readExit, setExit, startExits, runGuards, addAlert, runAlerts, startDay, checkDay } from './protect.js';
@@ -17,10 +17,10 @@ export function open(saved, onSave) {
   return account;
 }
 
-const INDICES = ['^NSEI', '^BSESN'];
+const GOODS = Object.keys(COMMODITIES);
 export async function state(all = true) {
   const waiting = account.orders.filter((o) => o.status === 'PENDING').map((o) => o.symbol);
-  const { quotes, errors } = await market.quotes([...(all ? [...INDICES, ...account.watchlist] : []), ...Object.keys(account.holdings), ...waiting,
+  const { quotes, errors } = await market.quotes([...(all ? [...INDICES, ...GOODS, ...account.watchlist] : []), ...Object.keys(account.holdings), ...waiting,
     ...account.alerts.filter((x) => !x.hitAt).map((x) => x.symbol)]);
   const now = Date.now();
   const changed = [
@@ -34,7 +34,9 @@ export async function state(all = true) {
     alerts: account.alerts, events: account.events, dailyLimit: account.dailyLimit,
     day: account.day?.date === engine.istDate(now) ? account.day : null, quotes, errors, watchlist: account.watchlist,
     orders: account.orders.slice(0, 200), auto: { ...account.auto, trades: account.auto.trades.slice(0, 50) },
-    open: Object.values(quotes).some((q) => engine.isLive(q, now)),
+    goods: GOODS.map((s) => ({ symbol: s, name: COMMODITIES[s].name })),
+    open: Object.values(quotes).some((q) => !isCommodity(q.symbol) && engine.isLive(q, now)),
+    goodsOpen: Object.values(quotes).some((q) => isCommodity(q.symbol) && engine.isLive(q, now)),
   };
 }
 
@@ -43,8 +45,8 @@ const SCAN = ('RELIANCE TCS HDFCBANK ICICIBANK INFY SBIN BHARTIARTL ITC LT HINDU
   + 'MARUTI SUNPHARMA TITAN ULTRACEMCO ASIANPAINT NTPC POWERGRID ONGC TATASTEEL JSWSTEEL HCLTECH WIPRO TECHM M&M '
   + 'ADANIPORTS COALINDIA CIPLA DRREDDY NESTLEIND').split(' ').map((s) => s + '.NS');
 
-export async function ideas() {
-  const all = [...new Set([...account.watchlist, ...Object.keys(account.holdings), ...SCAN])];
+export async function ideas(q) {
+  const all = q?.get('kind') === 'goods' ? GOODS : [...new Set([...account.watchlist, ...Object.keys(account.holdings).filter(isStock), ...SCAN])];
   const { found, errors } = await market.histories(all);
   const list = Object.entries(found).map(([s, x]) => analyse(s, x.candles, x.company));
   return { list: rank(list), overall: overall(list), failed: Object.keys(errors), reason: Object.values(errors)[0] ?? null, total: all.length };
@@ -54,6 +56,9 @@ export async function ideas() {
 export const following = () => account.auto.mode !== 'OFF' || account.orders.some((o) => o.status === 'PENDING')
   || account.auto.trades.some((t) => t.status !== 'CLOSED') || Object.keys(account.guards).length > 0
   || account.alerts.some((x) => !x.hitAt) || Boolean(account.dailyLimit && Object.keys(account.holdings).length);
+// Commodities trade into the night, so following one needs longer hours.
+export const late = () => [...Object.keys(account.holdings), ...account.orders.filter((o) => o.status === 'PENDING').map((o) => o.symbol),
+  ...account.alerts.filter((x) => !x.hitAt).map((x) => x.symbol)].some(isCommodity);
 export const scanDue = () => account.auto.mode !== 'OFF' && Date.now() - (account.auto.scannedAt ?? 0) > 30 * 60e3;
 export async function act(list) {
   const { quotes } = await market.quotes(list.filter((x) => x.verdict === 'BUY').map((x) => x.symbol));
@@ -64,6 +69,7 @@ export async function act(list) {
 
 const bad = (msg) => { throw new engine.OrderError(msg); };
 const stock = (s) => (isStock(s) ? s : bad('Choose an NSE or BSE stock.'));
+const tradable = (s) => (isCommodity(s) ? s : stock(s));
 
 export const routes = {
   'GET /api/state': async () => state(),
@@ -71,10 +77,10 @@ export const routes = {
   'GET /api/search': async (q) => (q.get('q')?.trim() ? market.search(q.get('q').trim().slice(0, 50)) : []),
   'GET /api/chart': async (q) => {
     const s = q.get('symbol');
-    return market.chart(isIndex(s) ? s : stock(s), q.get('range') || '1d');
+    return market.chart(isIndex(s) ? s : tradable(s), q.get('range') || '1d');
   },
   'POST /api/orders': async (_, b) => {
-    const symbol = stock(b.symbol);
+    const symbol = tradable(b.symbol);
     const q = await market.quote(symbol);
     const exit = b.side === 'BUY' && b.exit ? readExit(b.exit, b.type === 'LIMIT' ? b.limit : q.price) : null;
     if (exit && account.auto.trades.some((t) => t.symbol === symbol && t.status === 'HELD')) bad('Auto trading already manages the stop and target for this stock.');
@@ -93,14 +99,14 @@ export const routes = {
     };
     const x = { entry: q.get('entry') === 'ALWAYS' ? 'ALWAYS' : 'TREND', stop: num('stop', 99, true), target: num('target', 1000), step: num('step', 100), move: num('move', 100) };
     if ((x.step == null) !== (x.move == null)) bad('Fill in both trailing amounts.');
-    return backtest(await market.candles(stock(q.get('symbol'))), x) ?? bad('This stock does not have enough history.');
+    return backtest(await market.candles(isIndex(q.get('symbol')) ? q.get('symbol') : tradable(q.get('symbol'))), x) ?? bad('This stock does not have enough history.');
   },
   'POST /api/exit': async (_, b) => {
-    const s = stock(b.symbol), q = await market.quote(s);
+    const s = tradable(b.symbol), q = await market.quote(s);
     setExit(account, s, b, q.price); save(); return {};
   },
   'POST /api/alert': async (_, b) => {
-    const s = stock(b.symbol), q = await market.quote(s);
+    const s = tradable(b.symbol), q = await market.quote(s);
     addAlert(account, s, b.price, q); save(); return {};
   },
   'POST /api/alert-remove': async (_, b) => { account.alerts = account.alerts.filter((x) => x.id !== b.id); save(); return {}; },

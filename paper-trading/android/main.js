@@ -19,7 +19,7 @@ function after() {
     keep(a);
     news.reverse().forEach((e) => Android.notify(e.text));
   }
-  Android.watch(app.following());
+  Android.watch(app.following(), app.late());
 }
 
 window.paperApi = async (name, query, body) => {

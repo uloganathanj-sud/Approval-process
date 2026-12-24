@@ -1,6 +1,6 @@
 // Market data for the Node server. gas/market.js offers the same functions inside Google Apps Script.
 // To use a broker feed instead, replace both with ones that return the same shapes.
-import { chartPath, candlesPath, companyPath, searchPath, readChart, readCandles, readCompany, readSearch } from './yahoo.js';
+import { isCommodity, sourceOf, RUPEES, chartInRupees, candlesInRupees, chartPath, candlesPath, companyPath, searchPath, readChart, readCandles, readCompany, readSearch } from './yahoo.js';
 const BASE = process.env.YAHOO_BASE || 'https://query1.finance.yahoo.com';
 
 async function get(path) {
@@ -19,9 +19,19 @@ function remember(key, ms, load) {
   return data;
 }
 
-export const chart = (symbol, range = '1d') =>
+const rawChart = (symbol, range = '1d') =>
   remember(`${symbol}|${range}`, 10e3, async () => readChart(await get(chartPath(symbol, range)), symbol, range));
-export const candles = (symbol) => remember(`${symbol}|candles`, 30 * 60e3, async () => readCandles(await get(candlesPath(symbol)), symbol));
+export async function chart(symbol, range = '1d') {
+  if (!isCommodity(symbol)) return rawChart(symbol, range);
+  const [c, fx] = await Promise.all([rawChart(sourceOf(symbol), range), rawChart(RUPEES, range)]);
+  return chartInRupees(c, fx, symbol);
+}
+const rawCandles = (symbol) => remember(`${symbol}|candles`, 30 * 60e3, async () => readCandles(await get(candlesPath(symbol)), symbol));
+export async function candles(symbol) {
+  if (!isCommodity(symbol)) return rawCandles(symbol);
+  const [c, fx] = await Promise.all([rawCandles(sourceOf(symbol)), rawCandles(RUPEES)]);
+  return candlesInRupees(c, fx, symbol);
+}
 const company = (symbol) => remember(`${symbol}|company`, 12 * 3600e3, async () => readCompany(await get(companyPath(symbol))))
   .catch((e) => { console.error(`No company results for ${symbol}: ${e.cause?.message || e.message}`); return null; });
 export const quote = async (symbol) => (await chart(symbol, '1d')).quote;
@@ -40,7 +50,7 @@ export async function histories(symbols) {
   const todo = [...symbols], found = {}, errors = {};
   await Promise.all(Array.from({ length: 4 }, async () => {
     for (let s; (s = todo.shift());) {
-      try { const [c, f] = await Promise.all([candles(s), company(s)]); found[s] = { candles: c, company: f }; }
+      try { const [c, f] = await Promise.all([candles(s), isCommodity(s) ? null : company(s)]); found[s] = { candles: c, company: f }; }
       catch (e) { errors[s] = e.cause?.message || e.message; }
     }
   }));

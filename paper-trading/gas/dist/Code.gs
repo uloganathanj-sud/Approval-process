@@ -31,7 +31,47 @@ var App = (() => {
   // yahoo.js
   var RANGES = { "1d": "5m", "5d": "15m", "1mo": "1d", "6mo": "1d", "1y": "1d", "5y": "1wk" };
   var isStock = (s) => typeof s === "string" && /^[A-Z0-9&-]{1,20}\.(NS|BO)$/.test(s);
-  var isIndex = (s) => s === "^NSEI" || s === "^BSESN";
+  var INDICES = ["^NSEI", "^BSESN", "^NSEBANK", "^CNXIT"];
+  var isIndex = (s) => INDICES.includes(s);
+  var COMMODITIES = {
+    "GOLD.MC": { source: "GC=F", times: 1 / 31.1034768, name: "Gold, 1 g" },
+    // quoted per troy ounce
+    "SILVER.MC": { source: "SI=F", times: 100 / 31.1034768, name: "Silver, 100 g" },
+    "CRUDEOIL.MC": { source: "CL=F", times: 1, name: "Crude oil, 1 barrel" },
+    "NATGAS.MC": { source: "NG=F", times: 1, name: "Natural gas, 1 mmBtu" },
+    "COPPER.MC": { source: "HG=F", times: 1 / 0.45359237, name: "Copper, 1 kg" }
+    // quoted per pound
+  };
+  var isCommodity = (s) => Object.prototype.hasOwnProperty.call(COMMODITIES, s);
+  var RUPEES = "INR=X";
+  var sourceOf = (s) => isCommodity(s) ? COMMODITIES[s].source : s;
+  function rateAt(points) {
+    let i = 0;
+    return (t) => {
+      while (i + 1 < points.length && points[i + 1][0] <= t) i++;
+      return points[i][1];
+    };
+  }
+  var r2 = (n) => Math.round(n * 100) / 100;
+  function chartInRupees(c, fx, symbol) {
+    var _a;
+    const { times, name } = COMMODITIES[symbol], rate = rateAt(fx.points.length ? fx.points.map((p) => [p[0], p[4]]) : [[0, fx.quote.price]]);
+    const prevRate = (_a = fx.quote.prev) != null ? _a : fx.quote.price;
+    return {
+      quote: { symbol, name, price: r2(c.quote.price * times * fx.quote.price), prev: c.quote.prev == null ? null : r2(c.quote.prev * times * prevRate), time: c.quote.time },
+      points: c.points.map(([t, ...p]) => {
+        const k = rate(t) * times;
+        return [t, ...p.map((n) => r2(n * k))];
+      })
+    };
+  }
+  function candlesInRupees(list, fx, symbol) {
+    const rate = rateAt(fx.map((d) => [d.t, d.c])), { times } = COMMODITIES[symbol];
+    return list.map((d) => {
+      const k = rate(d.t) * times;
+      return { t: d.t, o: r2(d.o * k), h: r2(d.h * k), l: r2(d.l * k), c: r2(d.c * k) };
+    });
+  }
   function chartPath(symbol, range) {
     if (!RANGES[range]) throw new Error("Unknown range");
     return `/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=${RANGES[range]}`;
@@ -62,7 +102,7 @@ var App = (() => {
     const r = (_b = (_a = body == null ? void 0 : body.chart) == null ? void 0 : _a.result) == null ? void 0 : _b[0], q = (_d = (_c = r == null ? void 0 : r.indicators) == null ? void 0 : _c.quote) == null ? void 0 : _d[0];
     if (!q) throw new Error(`No history for ${symbol}`);
     const now = new Date(Date.now() + 5.5 * 36e5);
-    const today = Math.floor(now / 864e5), ended = now.getUTCHours() * 60 + now.getUTCMinutes() >= 945;
+    const today = Math.floor(now / 864e5), ended = isStock(symbol) && now.getUTCHours() * 60 + now.getUTCMinutes() >= 945;
     const data = ((_e = r.timestamp) != null ? _e : []).map((t, i) => ({ t: t * 1e3, o: q.open[i], h: q.high[i], l: q.low[i], c: q.close[i] })).filter((d) => [d.o, d.h, d.l, d.c].every((n) => Number.isFinite(n) && n > 0)).filter((d) => ended || Math.floor((d.t + 5.5 * 36e5) / 864e5) < today);
     return data;
   }
@@ -117,8 +157,10 @@ var App = (() => {
     if (r.error) throw new Error(r.error);
     return r.body;
   }
-  var chart = (symbol, range = "1d") => readChart(get(chartPath(symbol, range)), symbol, range);
-  var candles = (symbol) => readCandles(get(candlesPath(symbol)), symbol);
+  var rawChart = (symbol, range) => readChart(get(chartPath(symbol, range)), symbol, range);
+  var rawCandles = (symbol) => readCandles(get(candlesPath(symbol)), symbol);
+  var chart = (symbol, range = "1d") => isCommodity(symbol) ? chartInRupees(rawChart(sourceOf(symbol), range), rawChart(RUPEES, range), symbol) : rawChart(symbol, range);
+  var candles = (symbol) => isCommodity(symbol) ? candlesInRupees(rawCandles(sourceOf(symbol)), rawCandles(RUPEES), symbol) : rawCandles(symbol);
   var search = (q) => readSearch(get(searchPath(q)));
   function quotes(symbols) {
     const all = [...new Set(symbols)], out = {}, errors = {}, fresh = {};
@@ -126,11 +168,16 @@ var App = (() => {
     const cache = CacheService.getScriptCache(), hits = cache.getAll(all.map((s) => `q|${s}`));
     for (const s of all) if (hits[`q|${s}`]) out[s] = JSON.parse(hits[`q|${s}`]);
     const need = all.filter((s) => !out[s]);
-    getAll(need.map((s) => chartPath(s, "1d"))).forEach((r, i) => {
-      const s = need[i];
+    const paths = need.map((s) => chartPath(sourceOf(s), "1d"));
+    if (need.some(isCommodity)) paths.push(chartPath(RUPEES, "1d"));
+    const got = getAll(paths), fx = got[need.length];
+    need.forEach((s, i) => {
+      const r = got[i];
       try {
         if (r.error) throw new Error(r.error);
-        out[s] = readChart(r.body, s, "1d").quote;
+        const c = readChart(r.body, sourceOf(s), "1d");
+        if (isCommodity(s) && fx.error) throw new Error(fx.error);
+        out[s] = (isCommodity(s) ? chartInRupees(c, readChart(fx.body, RUPEES, "1d"), s) : c).quote;
         fresh[`q|${s}`] = JSON.stringify(out[s]);
       } catch (e) {
         errors[s] = e.message;
@@ -147,7 +194,7 @@ var App = (() => {
   function histories(symbols) {
     const all = [...symbols], found = {}, errors = {}, firms = {}, fresh = {};
     const cache = CacheService.getScriptCache(), hits = cache.getAll(all.map((s) => `f|${s}`));
-    const need = all.filter((s) => !hits[`f|${s}`]);
+    const need = all.filter((s) => !hits[`f|${s}`] && !isCommodity(s));
     for (const s of all) if (hits[`f|${s}`]) firms[s] = JSON.parse(hits[`f|${s}`]);
     getAll(need.map(companyPath)).forEach((r, i) => {
       if (r.error) return;
@@ -155,12 +202,17 @@ var App = (() => {
       fresh[`f|${need[i]}`] = JSON.stringify(firms[need[i]]);
     });
     if (Object.keys(fresh).length) cache.putAll(fresh, 21600);
-    getAll(all.map(candlesPath)).forEach((r, i) => {
+    const paths = all.map((s) => candlesPath(sourceOf(s)));
+    if (all.some(isCommodity)) paths.push(candlesPath(RUPEES));
+    const got = getAll(paths), fx = got[all.length];
+    all.forEach((s, i) => {
       var _a;
-      const s = all[i];
+      const r = got[i];
       try {
         if (r.error) throw new Error(r.error);
-        found[s] = { candles: readCandles(r.body, s), company: (_a = firms[s]) != null ? _a : null };
+        if (isCommodity(s) && fx.error) throw new Error(fx.error);
+        const c = readCandles(r.body, sourceOf(s));
+        found[s] = { candles: isCommodity(s) ? candlesInRupees(c, readCandles(fx.body, RUPEES), s) : c, company: (_a = firms[s]) != null ? _a : null };
       } catch (e) {
         errors[s] = e.message;
       }
@@ -170,7 +222,7 @@ var App = (() => {
 
   // engine.js
   var START_CASH = 1e6;
-  var r2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+  var r22 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
   var OrderError = class extends Error {
   };
   function newAccount(cash = START_CASH) {
@@ -190,39 +242,44 @@ var App = (() => {
     };
   }
   var istDate = (t) => new Date(t + 5.5 * 36e5).toISOString().slice(0, 10);
-  function charges(side, value) {
+  var isMcx = (symbol) => typeof symbol === "string" && symbol.endsWith(".MC");
+  function charges(side, value, symbol) {
+    if (isMcx(symbol)) {
+      const fees = Math.min(20, value * 3e-4) + value * 22e-6;
+      return r22(fees * 1.18 + (side === "SELL" ? value * 1e-4 : value * 2e-5));
+    }
     const stt = value * 1e-3;
     const exchange = value * 297e-7;
     const sebi = value * 1e-6;
     const stamp = side === "BUY" ? value * 15e-5 : 0;
-    return r2(stt + exchange + sebi + stamp + (exchange + sebi) * 0.18);
+    return r22(stt + exchange + sebi + stamp + (exchange + sebi) * 0.18);
   }
-  var buyCost = (qty, price) => r2(qty * price + charges("BUY", qty * price));
+  var buyCost = (qty, price, symbol) => r22(qty * price + charges("BUY", qty * price, symbol));
   var pending = (a) => a.orders.filter((o) => o.status === "PENDING");
-  var reservedCash = (a) => r2(pending(a).filter((o) => o.side === "BUY").reduce((s, o) => s + buyCost(o.qty, o.limit), 0));
+  var reservedCash = (a) => r22(pending(a).filter((o) => o.side === "BUY").reduce((s, o) => s + buyCost(o.qty, o.limit, o.symbol), 0));
   var reservedQty = (a, symbol) => pending(a).filter((o) => o.side === "SELL" && o.symbol === symbol).reduce((s, o) => s + o.qty, 0);
   function isLive(quote2, now) {
     const ist = new Date(now + 5.5 * 36e5);
     const mins = ist.getUTCHours() * 60 + ist.getUTCMinutes();
     const weekday = ist.getUTCDay() >= 1 && ist.getUTCDay() <= 5;
-    return weekday && mins >= 555 && mins < 930 && now - quote2.time < 20 * 6e4;
+    return weekday && (isMcx(quote2.symbol) ? mins >= 540 && mins < 1410 : mins >= 555 && mins < 930) && now - quote2.time < 20 * 6e4;
   }
   function fill(a, order, price, now) {
     var _a;
-    const value = r2(order.qty * price);
-    const fee = charges(order.side, value);
+    const value = r22(order.qty * price);
+    const fee = charges(order.side, value, order.symbol);
     if (order.side === "BUY") {
       const h = (_a = a.holdings[order.symbol]) != null ? _a : { qty: 0, cost: 0 };
-      a.holdings[order.symbol] = { qty: h.qty + order.qty, cost: r2(h.cost + value + fee) };
-      a.cash = r2(a.cash - value - fee);
+      a.holdings[order.symbol] = { qty: h.qty + order.qty, cost: r22(h.cost + value + fee) };
+      a.cash = r22(a.cash - value - fee);
     } else {
       const h = a.holdings[order.symbol];
-      const cost = order.qty === h.qty ? h.cost : r2(h.cost * order.qty / h.qty);
-      order.pnl = r2(value - fee - cost);
-      a.realized = r2(a.realized + order.pnl);
-      a.cash = r2(a.cash + value - fee);
+      const cost = order.qty === h.qty ? h.cost : r22(h.cost * order.qty / h.qty);
+      order.pnl = r22(value - fee - cost);
+      a.realized = r22(a.realized + order.pnl);
+      a.cash = r22(a.cash + value - fee);
       if (order.qty === h.qty) delete a.holdings[order.symbol];
-      else a.holdings[order.symbol] = { qty: h.qty - order.qty, cost: r2(h.cost - cost) };
+      else a.holdings[order.symbol] = { qty: h.qty - order.qty, cost: r22(h.cost - cost) };
     }
     Object.assign(order, { status: "FILLED", price, fee, filledAt: now });
   }
@@ -237,12 +294,12 @@ var App = (() => {
     if (type === "MARKET" && !live) throw new OrderError("The market is closed. Place a limit order and it will wait for the market to open.");
     if (side === "BUY") {
       if (((_a = a.day) == null ? void 0 : _a.halted) && a.day.date === istDate(now)) throw new OrderError("Daily loss limit reached: no more buying today. You can still sell.");
-      const need = buyCost(qty, type === "LIMIT" ? limit : quote2.price);
-      const free = r2(a.cash - reservedCash(a));
+      const need = buyCost(qty, type === "LIMIT" ? limit : quote2.price, symbol);
+      const free = r22(a.cash - reservedCash(a));
       if (need > free) throw new OrderError(`Not enough cash: this needs ₹${need.toFixed(2)} and ₹${free.toFixed(2)} is free.`);
     } else {
       const free = ((_c = (_b = a.holdings[symbol]) == null ? void 0 : _b.qty) != null ? _c : 0) - reservedQty(a, symbol);
-      if (qty > free) throw new OrderError(`You have ${free} shares free to sell. Short selling is not supported.`);
+      if (qty > free) throw new OrderError(`You have ${free} free to sell. Short selling is not supported.`);
     }
     const order = { id: a.nextId++, symbol, side, type, qty, limit: type === "LIMIT" ? limit : null, status: "PENDING", createdAt: now };
     a.orders.unshift(order);
@@ -269,7 +326,7 @@ var App = (() => {
   function journal(a) {
     const p = a.orders.filter((o) => o.pnl != null).map((o) => o.pnl);
     const win = p.filter((x) => x > 0), loss = p.filter((x) => x <= 0);
-    const avg = (l) => l.length ? r2(l.reduce((x, y) => x + y, 0) / l.length) : null;
+    const avg = (l) => l.length ? r22(l.reduce((x, y) => x + y, 0) / l.length) : null;
     return { trades: p.length, wins: win.length, avgWin: avg(win), avgLoss: avg(loss), best: p.length ? Math.max(...p) : null, worst: p.length ? Math.min(...p) : null };
   }
   function summary(a, quotes2) {
@@ -277,12 +334,12 @@ var App = (() => {
     const holdings = Object.entries(a.holdings).map(([symbol, h]) => {
       var _a;
       const q = quotes2[symbol];
-      const now = q ? r2(h.qty * q.price) : null;
+      const now = q ? r22(h.qty * q.price) : null;
       if (q) {
         value += now;
         cost += h.cost;
       } else complete = false;
-      return { symbol, qty: h.qty, avg: r2(h.cost / h.qty), cost: h.cost, price: (_a = q == null ? void 0 : q.price) != null ? _a : null, value: now, pnl: q ? r2(now - h.cost) : null };
+      return { symbol, qty: h.qty, avg: r22(h.cost / h.qty), cost: h.cost, price: (_a = q == null ? void 0 : q.price) != null ? _a : null, value: now, pnl: q ? r22(now - h.cost) : null };
     });
     return {
       cash: a.cash,
@@ -290,14 +347,14 @@ var App = (() => {
       startCash: a.startCash,
       realized: a.realized,
       holdings,
-      unrealized: complete ? r2(value - cost) : null,
-      equity: complete ? r2(a.cash + value) : null
+      unrealized: complete ? r22(value - cost) : null,
+      equity: complete ? r22(a.cash + value) : null
     };
   }
 
   // analysis.js
   var RULES = { fillDays: 5, holdDays: 20, minTrades: 8, costPct: 0.25 };
-  var r22 = (n) => Math.round(n * 100) / 100;
+  var r23 = (n) => Math.round(n * 100) / 100;
   function indicators(c) {
     const sum = [0];
     c.forEach((d, i) => sum.push(sum[i] + d.c));
@@ -341,7 +398,7 @@ var App = (() => {
   }
   function planAt(c, ind, i) {
     const buy2 = c[i].c - 0.5 * ind[i].atr;
-    return { buy: r22(buy2), target: r22(buy2 + 3 * ind[i].atr), stop: r22(buy2 - 1.5 * ind[i].atr) };
+    return { buy: r23(buy2), target: r23(buy2 + 3 * ind[i].atr), stop: r23(buy2 - 1.5 * ind[i].atr) };
   }
   function playPlan(c, i, plan) {
     let e = i + 1;
@@ -378,7 +435,7 @@ var App = (() => {
     return {
       trades: pcts.length,
       wins: pcts.filter((p) => p > 0).length,
-      avgPct: pcts.length ? r22(pcts.reduce((a, b) => a + b, 0) / pcts.length) : null,
+      avgPct: pcts.length ? r23(pcts.reduce((a, b) => a + b, 0) / pcts.length) : null,
       avgDays: pcts.length ? Math.round(days / pcts.length) : null,
       downs,
       falls
@@ -395,7 +452,7 @@ var App = (() => {
         if (c[i + YEAR].c > d.c) up++;
       }
     });
-    return { years: Math.round(c.length / YEAR), totalPct: r22((c.at(-1).c / c[0].c - 1) * 100), worstPct: r22(worst * 100), yearUpPct: n ? Math.round(up / n * 100) : null };
+    return { years: Math.round(c.length / YEAR), totalPct: r23((c.at(-1).c / c[0].c - 1) * 100), worstPct: r23(worst * 100), yearUpPct: n ? Math.round(up / n * 100) : null };
   }
   var weak = (f) => (f == null ? void 0 : f.profit) != null && (f.profit < 0 || f.profitBefore != null && f.profit < f.profitBefore);
   function analyse(symbol, c, company = null) {
@@ -413,7 +470,7 @@ var App = (() => {
       asOf: c[i].t,
       verdict: lean === "UP" ? weak(company) ? "UP_WEAK" : worked ? "BUY" : "UP_UNPROVEN" : lean === "DOWN" ? "AVOID" : "WAIT",
       plan: lean === "UP" ? planAt(c, ind, i) : null,
-      facts: { sma50: r22(ind[i].sma50), sma200: r22(ind[i].sma200), mom: r22(ind[i].mom), rsi: Math.round(ind[i].rsi) }
+      facts: { sma50: r23(ind[i].sma50), sma200: r23(ind[i].sma200), mom: r23(ind[i].mom), rsi: Math.round(ind[i].rsi) }
     };
   }
   function overall(list) {
@@ -424,7 +481,7 @@ var App = (() => {
       for (const k in t) t[k] += past[k];
       sum += ((_a = past.avgPct) != null ? _a : 0) * past.trades;
     }
-    return { ...t, avgPct: t.trades ? r22(sum / t.trades) : null };
+    return { ...t, avgPct: t.trades ? r23(sum / t.trades) : null };
   }
   var ORDER = ["BUY", "UP_UNPROVEN", "UP_WEAK", "WAIT", "AVOID", "NO_HISTORY"];
   var rank = (list) => [...list].sort((a, b) => {
@@ -433,7 +490,7 @@ var App = (() => {
   });
 
   // protect.js
-  var r23 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+  var r24 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
   function event(a, text, now, quiet = false) {
     a.events.unshift({ id: a.nextId++, text, at: now, quiet });
     a.events.length = Math.min(a.events.length, 100);
@@ -456,7 +513,7 @@ var App = (() => {
     g.high = Math.max(g.high, price);
     if (g.step == null) return false;
     const n = Math.floor((g.high - g.base) / g.step + 1e-9);
-    const stop = n > 0 ? r23(Math.min(g.start + n * g.move, g.base + (n - 1) * g.step)) : g.stop;
+    const stop = n > 0 ? r24(Math.min(g.start + n * g.move, g.base + (n - 1) * g.step)) : g.stop;
     if (stop <= g.stop) return false;
     g.stop = stop;
     return true;
@@ -531,15 +588,16 @@ var App = (() => {
     return changed;
   }
   function startDay(a, quotes2, now) {
-    var _a, _b;
+    var _a, _b, _c;
     const date = istDate(now);
     if (((_a = a.day) == null ? void 0 : _a.date) === date || !Object.values(quotes2).some((q) => isLive(q, now))) return false;
     let start = a.cash;
     for (const [s, h] of Object.entries(a.holdings)) {
       if (!quotes2[s]) return false;
-      start += h.qty * ((_b = quotes2[s].prev) != null ? _b : quotes2[s].price);
+      const q = quotes2[s];
+      start += h.qty * (istDate((_b = q.time) != null ? _b : now) === date ? (_c = q.prev) != null ? _c : q.price : q.price);
     }
-    a.day = { date, start: r23(start), halted: false };
+    a.day = { date, start: r24(start), halted: false };
     return true;
   }
   function checkDay(a, equity, now) {
@@ -672,7 +730,7 @@ var App = (() => {
   }
 
   // backtest.js
-  var r24 = (n) => Math.round(n * 100) / 100;
+  var r25 = (n) => Math.round(n * 100) / 100;
   function playExit(c, e, exit) {
     const entry = c[e].o, at = (pct) => entry * (1 + pct / 100);
     const g = newGuard({
@@ -703,9 +761,9 @@ var App = (() => {
     return {
       trades: n,
       winPct: n ? Math.round(pcts.filter((p) => p > 0).length / n * 100) : null,
-      avgPct: n ? r24(pcts.reduce((a, b) => a + b, 0) / n) : null,
-      worstPct: n ? r24(Math.min(...pcts)) : null,
-      totalPct: r24((growth - 1) * 100)
+      avgPct: n ? r25(pcts.reduce((a, b) => a + b, 0) / n) : null,
+      worstPct: n ? r25(Math.min(...pcts)) : null,
+      totalPct: r25((growth - 1) * 100)
     };
   }
   function backtest(c, { entry, stop, target, step, move }) {
@@ -718,7 +776,7 @@ var App = (() => {
       fixed: run(c, signal, { stop, target, step: null, move: null }),
       trailing: step == null ? null : run(c, signal, { stop, target, step, move }),
       trailingNoTarget: step == null || target == null ? null : run(c, signal, { stop, target: null, step, move }),
-      holdPct: r24((c.at(-1).c / c[201].o - 1) * 100 - RULES.costPct)
+      holdPct: r25((c.at(-1).c / c[201].o - 1) * 100 - RULES.costPct)
     };
   }
 
@@ -732,12 +790,12 @@ var App = (() => {
     store = onSave;
     return account;
   }
-  var INDICES = ["^NSEI", "^BSESN"];
+  var GOODS = Object.keys(COMMODITIES);
   function state(all = true) {
     var _a;
     const waiting = account.orders.filter((o) => o.status === "PENDING").map((o) => o.symbol);
     const { quotes: quotes2, errors } = quotes([
-      ...all ? [...INDICES, ...account.watchlist] : [],
+      ...all ? [...INDICES, ...GOODS, ...account.watchlist] : [],
       ...Object.keys(account.holdings),
       ...waiting,
       ...account.alerts.filter((x) => !x.hitAt).map((x) => x.symbol)
@@ -766,18 +824,25 @@ var App = (() => {
       watchlist: account.watchlist,
       orders: account.orders.slice(0, 200),
       auto: { ...account.auto, trades: account.auto.trades.slice(0, 50) },
-      open: Object.values(quotes2).some((q) => isLive(q, now))
+      goods: GOODS.map((s) => ({ symbol: s, name: COMMODITIES[s].name })),
+      open: Object.values(quotes2).some((q) => !isCommodity(q.symbol) && isLive(q, now)),
+      goodsOpen: Object.values(quotes2).some((q) => isCommodity(q.symbol) && isLive(q, now))
     };
   }
   var SCAN = "RELIANCE TCS HDFCBANK ICICIBANK INFY SBIN BHARTIARTL ITC LT HINDUNILVR AXISBANK KOTAKBANK BAJFINANCE MARUTI SUNPHARMA TITAN ULTRACEMCO ASIANPAINT NTPC POWERGRID ONGC TATASTEEL JSWSTEEL HCLTECH WIPRO TECHM M&M ADANIPORTS COALINDIA CIPLA DRREDDY NESTLEIND".split(" ").map((s) => s + ".NS");
-  function ideas() {
+  function ideas(q) {
     var _a;
-    const all = [.../* @__PURE__ */ new Set([...account.watchlist, ...Object.keys(account.holdings), ...SCAN])];
+    const all = (q == null ? void 0 : q.get("kind")) === "goods" ? GOODS : [.../* @__PURE__ */ new Set([...account.watchlist, ...Object.keys(account.holdings).filter(isStock), ...SCAN])];
     const { found, errors } = histories(all);
     const list = Object.entries(found).map(([s, x]) => analyse(s, x.candles, x.company));
     return { list: rank(list), overall: overall(list), failed: Object.keys(errors), reason: (_a = Object.values(errors)[0]) != null ? _a : null, total: all.length };
   }
   var following = () => account.auto.mode !== "OFF" || account.orders.some((o) => o.status === "PENDING") || account.auto.trades.some((t) => t.status !== "CLOSED") || Object.keys(account.guards).length > 0 || account.alerts.some((x) => !x.hitAt) || Boolean(account.dailyLimit && Object.keys(account.holdings).length);
+  var late = () => [
+    ...Object.keys(account.holdings),
+    ...account.orders.filter((o) => o.status === "PENDING").map((o) => o.symbol),
+    ...account.alerts.filter((x) => !x.hitAt).map((x) => x.symbol)
+  ].some(isCommodity);
   var scanDue = () => {
     var _a;
     return account.auto.mode !== "OFF" && Date.now() - ((_a = account.auto.scannedAt) != null ? _a : 0) > 30 * 6e4;
@@ -792,6 +857,7 @@ var App = (() => {
     throw new OrderError(msg);
   };
   var stock = (s) => isStock(s) ? s : bad("Choose an NSE or BSE stock.");
+  var tradable = (s) => isCommodity(s) ? s : stock(s);
   var routes = {
     "GET /api/state": () => state(),
     "GET /api/ideas": ideas,
@@ -801,10 +867,10 @@ var App = (() => {
     },
     "GET /api/chart": (q) => {
       const s = q.get("symbol");
-      return chart(isIndex(s) ? s : stock(s), q.get("range") || "1d");
+      return chart(isIndex(s) ? s : tradable(s), q.get("range") || "1d");
     },
     "POST /api/orders": (_, b) => {
-      const symbol = stock(b.symbol);
+      const symbol = tradable(b.symbol);
       const q = quote(symbol);
       const exit = b.side === "BUY" && b.exit ? readExit(b.exit, b.type === "LIMIT" ? b.limit : q.price) : null;
       if (exit && account.auto.trades.some((t) => t.symbol === symbol && t.status === "HELD")) bad("Auto trading already manages the stop and target for this stock.");
@@ -824,16 +890,16 @@ var App = (() => {
       };
       const x = { entry: q.get("entry") === "ALWAYS" ? "ALWAYS" : "TREND", stop: num("stop", 99, true), target: num("target", 1e3), step: num("step", 100), move: num("move", 100) };
       if (x.step == null !== (x.move == null)) bad("Fill in both trailing amounts.");
-      return (_a = backtest(candles(stock(q.get("symbol"))), x)) != null ? _a : bad("This stock does not have enough history.");
+      return (_a = backtest(candles(isIndex(q.get("symbol")) ? q.get("symbol") : tradable(q.get("symbol"))), x)) != null ? _a : bad("This stock does not have enough history.");
     },
     "POST /api/exit": (_, b) => {
-      const s = stock(b.symbol), q = quote(s);
+      const s = tradable(b.symbol), q = quote(s);
       setExit(account, s, b, q.price);
       save();
       return {};
     },
     "POST /api/alert": (_, b) => {
-      const s = stock(b.symbol), q = quote(s);
+      const s = tradable(b.symbol), q = quote(s);
       addAlert(account, s, b.price, q);
       save();
       return {};
@@ -943,7 +1009,11 @@ var App = (() => {
   }
   function marketHours() {
     const t = new Date(Date.now() + 5.5 * 36e5), m = t.getUTCHours() * 60 + t.getUTCMinutes();
-    return t.getUTCDay() >= 1 && t.getUTCDay() <= 5 && m >= 555 && m <= 932;
+    if (t.getUTCDay() < 1 || t.getUTCDay() > 5) return false;
+    if (m >= 555 && m <= 932) return true;
+    if (m < 540 || m > 1412) return false;
+    open(load(), save2);
+    return late();
   }
   function tick() {
     if (!marketHours()) return;

@@ -1,6 +1,6 @@
 // Market data inside Google Apps Script. Same functions as ../market.js, without promises.
 /* global UrlFetchApp, CacheService */
-import { chartPath, candlesPath, companyPath, searchPath, readChart, readCandles, readCompany, readSearch } from '../yahoo.js';
+import { isCommodity, sourceOf, RUPEES, chartInRupees, candlesInRupees, chartPath, candlesPath, companyPath, searchPath, readChart, readCandles, readCompany, readSearch } from '../yahoo.js';
 const BASE = 'https://query1.finance.yahoo.com';
 
 // Fetches many paths together. Each answer is { body } or { error }.
@@ -22,8 +22,12 @@ function get(path) {
   return r.body;
 }
 
-export const chart = (symbol, range = '1d') => readChart(get(chartPath(symbol, range)), symbol, range);
-export const candles = (symbol) => readCandles(get(candlesPath(symbol)), symbol);
+const rawChart = (symbol, range) => readChart(get(chartPath(symbol, range)), symbol, range);
+const rawCandles = (symbol) => readCandles(get(candlesPath(symbol)), symbol);
+export const chart = (symbol, range = '1d') => (isCommodity(symbol)
+  ? chartInRupees(rawChart(sourceOf(symbol), range), rawChart(RUPEES, range), symbol) : rawChart(symbol, range));
+export const candles = (symbol) => (isCommodity(symbol)
+  ? candlesInRupees(rawCandles(sourceOf(symbol)), rawCandles(RUPEES), symbol) : rawCandles(symbol));
 export const search = (q) => readSearch(get(searchPath(q)));
 
 export function quotes(symbols) {
@@ -32,11 +36,16 @@ export function quotes(symbols) {
   const cache = CacheService.getScriptCache(), hits = cache.getAll(all.map((s) => `q|${s}`));
   for (const s of all) if (hits[`q|${s}`]) out[s] = JSON.parse(hits[`q|${s}`]);
   const need = all.filter((s) => !out[s]);
-  getAll(need.map((s) => chartPath(s, '1d'))).forEach((r, i) => {
-    const s = need[i];
+  const paths = need.map((s) => chartPath(sourceOf(s), '1d'));
+  if (need.some(isCommodity)) paths.push(chartPath(RUPEES, '1d'));
+  const got = getAll(paths), fx = got[need.length];
+  need.forEach((s, i) => {
+    const r = got[i];
     try {
       if (r.error) throw new Error(r.error);
-      out[s] = readChart(r.body, s, '1d').quote;
+      const c = readChart(r.body, sourceOf(s), '1d');
+      if (isCommodity(s) && fx.error) throw new Error(fx.error);
+      out[s] = (isCommodity(s) ? chartInRupees(c, readChart(fx.body, RUPEES, '1d'), s) : c).quote;
       fresh[`q|${s}`] = JSON.stringify(out[s]);
     } catch (e) { errors[s] = e.message; }
   });
@@ -52,7 +61,7 @@ export function quote(symbol) {
 export function histories(symbols) {
   const all = [...symbols], found = {}, errors = {}, firms = {}, fresh = {};
   const cache = CacheService.getScriptCache(), hits = cache.getAll(all.map((s) => `f|${s}`));
-  const need = all.filter((s) => !hits[`f|${s}`]);
+  const need = all.filter((s) => !hits[`f|${s}`] && !isCommodity(s));
   for (const s of all) if (hits[`f|${s}`]) firms[s] = JSON.parse(hits[`f|${s}`]);
   getAll(need.map(companyPath)).forEach((r, i) => {
     if (r.error) return;
@@ -60,11 +69,16 @@ export function histories(symbols) {
     fresh[`f|${need[i]}`] = JSON.stringify(firms[need[i]]);
   });
   if (Object.keys(fresh).length) cache.putAll(fresh, 21600);
-  getAll(all.map(candlesPath)).forEach((r, i) => {
-    const s = all[i];
+  const paths = all.map((s) => candlesPath(sourceOf(s)));
+  if (all.some(isCommodity)) paths.push(candlesPath(RUPEES));
+  const got = getAll(paths), fx = got[all.length];
+  all.forEach((s, i) => {
+    const r = got[i];
     try {
       if (r.error) throw new Error(r.error);
-      found[s] = { candles: readCandles(r.body, s), company: firms[s] ?? null };
+      if (isCommodity(s) && fx.error) throw new Error(fx.error);
+      const c = readCandles(r.body, sourceOf(s));
+      found[s] = { candles: isCommodity(s) ? candlesInRupees(c, readCandles(fx.body, RUPEES), s) : c, company: firms[s] ?? null };
     } catch (e) { errors[s] = e.message; }
   });
   return { found, errors };

@@ -113,7 +113,9 @@ export function startDay(a, quotes, now) {
   let start = a.cash;
   for (const [s, h] of Object.entries(a.holdings)) {
     if (!quotes[s]) return false;
-    start += h.qty * (quotes[s].prev ?? quotes[s].price);
+    // Commodities open first: a share that has not traded today is still at its previous close.
+    const q = quotes[s];
+    start += h.qty * (istDate(q.time ?? now) === date ? q.prev ?? q.price : q.price);
   }
   a.day = { date, start: r2(start), halted: false };
   return true;

@@ -24,8 +24,13 @@ public class WatchService extends Service {
 
     static boolean wanted(Context c) { return c.getSharedPreferences("watch", MODE_PRIVATE).getBoolean("on", false); }
 
-    static void want(Context c, boolean on) {
-        if (on != wanted(c)) c.getSharedPreferences("watch", MODE_PRIVATE).edit().putBoolean("on", on).apply();
+    /** Whether a commodity is being followed; those trade into the night. */
+    private static boolean late(Context c) { return c.getSharedPreferences("watch", MODE_PRIVATE).getBoolean("late", false); }
+
+    static void want(Context c, boolean on, boolean late) {
+        boolean longer = late && !late(c);
+        if (on != wanted(c) || late != late(c)) c.getSharedPreferences("watch", MODE_PRIVATE).edit().putBoolean("on", on).putBoolean("late", late).apply();
+        if (on && longer && running != null) running.handler.post(running.loop);
         if (on) startIfNeeded(c); else if (running != null) c.stopService(new Intent(c, WatchService.class));
     }
 
@@ -60,14 +65,15 @@ public class WatchService extends Service {
         }
     };
 
-    /** Milliseconds until NSE next opens; 0 while it is open (09:15 to 15:32 IST, Monday to Friday). */
-    static long untilOpen() {
+    /** Milliseconds until the market next opens; 0 while it is open (09:15 to 15:32 IST, or 09:00 to 23:32 for commodities). */
+    private long untilOpen() {
+        boolean late = late(this);
         Calendar now = Calendar.getInstance(TimeZone.getTimeZone("Asia/Kolkata"));
         int minute = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE);
-        if (weekday(now) && minute >= 555 && minute < 932) return 0;
+        if (weekday(now) && minute >= (late ? 540 : 555) && minute < (late ? 1412 : 932)) return 0;
         Calendar next = (Calendar) now.clone();
         next.set(Calendar.HOUR_OF_DAY, 9);
-        next.set(Calendar.MINUTE, 15);
+        next.set(Calendar.MINUTE, late ? 0 : 15);
         next.set(Calendar.SECOND, 0);
         next.set(Calendar.MILLISECOND, 0);
         while (!next.after(now) || !weekday(next)) next.add(Calendar.DATE, 1);

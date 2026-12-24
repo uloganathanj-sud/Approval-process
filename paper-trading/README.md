@@ -1,6 +1,6 @@
 # Paper Trading
 
-Practise buying and selling NSE / BSE stocks with ₹10,00,000 of pretend money at real market prices. No real orders are placed.
+Practise buying and selling NSE / BSE stocks and commodities with ₹10,00,000 of pretend money at real market prices. No real orders are placed.
 
     cd paper-trading
     npm start        # then open http://localhost:4100
@@ -11,8 +11,10 @@ Needs Node 20 or newer; there is nothing to install. The account is saved in `da
 - **Orders:** market and limit, buy and sell, whole shares, delivery only (no short selling, intraday leverage, F&O).
 - **Limit orders** are checked about every 20 seconds while the server runs and fill at the latest price. A price touched between checks can be missed.
 - **Market hours:** orders fill 09:15-15:30 IST on weekdays, and only if the stock traded in the last 20 minutes, which also covers holidays.
+- **Commodities** (gold, silver, crude oil, natural gas, copper) trade 09:00-23:30 IST. MCX has no free feed, so these are world futures prices turned into rupees. MCX prices include import duty and differ. There are no lots, margin or expiry; the source moves to the next month's contract by itself, and the price can jump then.
+- **Indices** (Nifty 50, Sensex, Bank Nifty, Nifty IT) have charts only. Funds that follow three of them can be bought.
 - **Prices** come from Yahoo Finance's unofficial endpoint. They can be delayed and the endpoint can change. For an official live feed, replace `market.js` with a broker API.
-- **Charges** approximate delivery trades with zero brokerage; DP charges are left out.
+- **Charges** approximate delivery trades with zero brokerage, and MCX futures at 0.03% or ₹20 an order, whichever is less; DP charges are left out.
 - On an Android phone, install [android/PaperTrading.apk](android/README.md). On other phones, see [gas/README.md](gas/README.md).
 - The server listens on this computer only and has no login. Add one before hosting it anywhere.
 

@@ -21,6 +21,7 @@ import android.webkit.JavascriptInterface;
 import android.webkit.JsPromptResult;
 import android.webkit.JsResult;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
@@ -104,6 +105,13 @@ final class Engine {
         screen = null;
     }
 
+    /** Goes back one screen inside the app, or leaves it when already on the first. */
+    void back(final Activity activity) {
+        web.evaluateJavascript("!!(window.paperBack && window.paperBack())", new ValueCallback<String>() {
+            @Override public void onReceiveValue(String went) { if (!"true".equals(went)) activity.moveTaskToBack(true); }
+        });
+    }
+
     void tick() { web.evaluateJavascript("window.paperTick && window.paperTick()", null); }
 
     private String fetch(String address) throws IOException {
@@ -176,11 +184,11 @@ final class Engine {
         }
 
         /** Says whether there is an order, stop, alert or auto trade to follow with the screen off. */
-        @JavascriptInterface public void watch(final boolean on) {
+        @JavascriptInterface public void watch(final boolean on, final boolean late) {
             main.post(new Runnable() {
                 @Override public void run() {
                     boolean before = WatchService.wanted(app);
-                    WatchService.want(app, on);
+                    WatchService.want(app, on, late);
                     if (on && !before && screen != null) askBattery();
                 }
             });
