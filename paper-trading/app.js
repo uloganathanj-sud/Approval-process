@@ -3,7 +3,7 @@
 // Keep them simple: "await call(...)" and "async (...) =>" only, with no Promise functions.
 import * as market from './market.js';
 import * as engine from './engine.js';
-import { INDICES, COMMODITIES, isStock, isIndex, isCommodity, moving } from './yahoo.js';
+import { INDICES, COMMODITIES, isStock, isIndex, isCommodity, moving, readRange } from './yahoo.js';
 import { analyse, overall, rank } from './analysis.js';
 import { newAuto, setAuto, answer, manage, enter } from './auto.js';
 import { event, readExit, setExit, startExits, runGuards, addAlert, runAlerts, startDay, checkDay } from './protect.js';
@@ -116,6 +116,12 @@ const tradable = (s) => {
   return Date.now() < parseOption(s).ends ? s : bad('This option has ended.');
 };
 
+// "part" is how much of the trading day (9:15 to 15:30) the prices cover, so a morning's line does not look like a whole day.
+const small = (day) => Object.fromEntries(Object.entries(day).map(([s, { prev, closes, time }]) => {
+  const step = Math.max(1, Math.ceil(closes.length / 30)), into = ((time + 5.5 * 3600e3) % 86400e3) / 60e3 - 555;
+  return [s, { prev, line: closes.filter((_, i) => i % step === 0 || i === closes.length - 1), part: Math.min(1, Math.max(0.05, into / 370)) }];
+}));
+
 export const routes = {
   'GET /api/state': async () => state(),
   'GET /api/ideas': ideas,
@@ -128,12 +134,13 @@ export const routes = {
   'GET /api/search': async (q) => (q.get('q')?.trim() ? market.search(q.get('q').trim().slice(0, 50)) : []),
   'GET /api/chart': async (q) => {
     const s = q.get('symbol');
-    const symbol = isIndex(s) ? s : tradable(s), range = q.get('range') || '1d';
+    const symbol = isIndex(s) ? s : tradable(s), size = q.get('size'), range = (q.get('range') || '1d') + (size ? `@${size}` : '');
+    const { size: candle } = readRange(range);
     const data = await market.chart(symbol, range);
     if (!q.get('ind')) return data;
     let lead = [];
     try { lead = (await market.chart(symbol, range + '+')).points; } catch { /* The lines then start later on the chart. */ }
-    return { ...data, ind: indicators(data.points, lead, range === '1d' || range === '5d') };
+    return { ...data, ind: indicators(data.points, lead, candle !== '1d' && candle !== '1wk') };
   },
   // The three percentages for 20 of the 1000 largest companies at a time: [company, trend, indicators, close, change %].
   'GET /api/rank': async (q) => {
@@ -144,6 +151,18 @@ export const routes = {
       return [s.company?.pct ?? null, s.trend?.pct ?? null, s.indicators?.pct ?? null, n ? c[n - 1].c : null, n > 1 ? Math.round((c[n - 1].c / c[n - 2].c - 1) * 1e4) / 100 : null, s.asOf];
     };
     return { symbols: all, total: TOP1000.length, rows: all.map((s) => (found[s] ? row(found[s]) : null)), at: now, live: Object.values(found).some((x) => moving(x.candles, now)) };
+  },
+  // Small day charts for lists: the previous close and about 30 prices of the day.
+  'GET /api/spark': async (q) => {
+    const all = [...new Set(String(q.get('symbols') ?? '').split(','))].filter((s) => isStock(s) || isIndex(s)).slice(0, 60);
+    return all.length ? small((await market.day(all)).day) : {};
+  },
+  'GET /api/movers': async () => {
+    const { day } = await market.day(TOP1000.slice(0, 100));
+    const list = Object.entries(day).filter(([, d]) => d.prev > 0).map(([symbol, d]) => ({ symbol, price: d.closes.at(-1), chg: (d.closes.at(-1) / d.prev - 1) * 100 })).sort((a, b) => b.chg - a.chg);
+    if (!list.length) throw new Error('no prices arrived');
+    const up = list.filter((x) => x.chg > 0).slice(0, 5), down = list.filter((x) => x.chg < 0).slice(-5).reverse();
+    return { up, down, time: Math.max(...Object.values(day).map((d) => d.time)), lines: small(Object.fromEntries([...up, ...down].map((x) => [x.symbol, day[x.symbol]]))) };
   },
   'GET /api/options': async (q) => {
     const root = q.get('root') === 'BANKNIFTY' ? 'BANKNIFTY' : 'NIFTY', dates = expiries(root, Date.now());

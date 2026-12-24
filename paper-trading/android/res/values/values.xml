@@ -2,6 +2,7 @@
 <resources>
     <color name="brand">#0B7A4B</color>
     <color name="deck">#0F2F57</color>
+    <color name="menu">#FFFFFF</color>
     <style name="App" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
         <item name="android:statusBarColor">@color/deck</item>
         <item name="android:windowBackground">@android:color/white</item>

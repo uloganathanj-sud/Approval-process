@@ -111,8 +111,43 @@ var App = (() => {
   }
 
   // yahoo.js
-  var RANGES = { "1d": "5m", "5d": "15m", "1mo": "1d", "6mo": "1d", "1y": "1d", "5y": "1wk" };
-  var LEAD = { "1d": "5d", "5d": "1mo", "1mo": "2y", "6mo": "2y", "1y": "2y", "5y": "10y" };
+  var SIZES = {
+    "1d": ["5m", "1m", "10m", "15m", "1h"],
+    "5d": ["15m", "5m", "10m", "1h"],
+    "1mo": ["1d", "15m", "1h"],
+    "6mo": ["1d", "1h", "1wk"],
+    "1y": ["1d", "1wk"],
+    "5y": ["1wk", "1d"]
+  };
+  var LEAD = {
+    "1m": () => "5d",
+    "5m": (r) => r === "1d" ? "5d" : "1mo",
+    "10m": () => "1mo",
+    "15m": (r) => r === "1mo" ? "60d" : "1mo",
+    "1h": (r) => r === "6mo" ? "1y" : "6mo",
+    "1d": (r) => r === "5y" ? "10y" : "2y",
+    "1wk": () => "10y"
+  };
+  function readRange(range2) {
+    const [base, size] = range2.replace("+", "").split("@");
+    if (!Object.prototype.hasOwnProperty.call(SIZES, base) || size && !SIZES[base].includes(size)) throw new Error("Unknown range");
+    return { base, size: size != null ? size : SIZES[base][0], lead: range2.endsWith("+") };
+  }
+  function inTens(points, symbol) {
+    const from = symbol.includes("=") ? 0 : 5, out = [];
+    let last = null;
+    for (const [t, o, h, l, c, v] of points) {
+      const k = Math.floor((t / 6e4 + from) / 10), p = out.at(-1);
+      if (p && k === last) {
+        p[2] = Math.max(p[2], h);
+        p[3] = Math.min(p[3], l);
+        p[4] = c;
+        p[5] += v;
+      } else out.push([t, o, h, l, c, v]);
+      last = k;
+    }
+    return out;
+  }
   var isStock = (s) => typeof s === "string" && /^[A-Z0-9&-]{1,20}\.(NS|BO)$/.test(s);
   var INDICES = ["^NSEI", "^BSESN", "^NSEBANK", "^CNXIT"];
   var isIndex = (s) => INDICES.includes(s);
@@ -158,9 +193,8 @@ var App = (() => {
     });
   }
   function chartPath(symbol, range2) {
-    const base = range2.replace("+", "");
-    if (!RANGES[base]) throw new Error("Unknown range");
-    return `/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range2 === base ? base : LEAD[base]}&interval=${RANGES[base]}`;
+    const { base, size, lead } = readRange(range2);
+    return `/v8/finance/chart/${encodeURIComponent(symbol)}?range=${lead ? LEAD[size](base) : base}&interval=${size === "10m" ? "5m" : size}`;
   }
   var candlesPath = (symbol, range2 = "5y") => `/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range2}&interval=1d`;
   var sparkPath = (symbols) => `/v8/finance/spark?symbols=${symbols.map(encodeURIComponent).join(",")}&range=1d&interval=5m`;
@@ -187,14 +221,15 @@ var App = (() => {
     const r = (_b = (_a = body == null ? void 0 : body.chart) == null ? void 0 : _a.result) == null ? void 0 : _b[0];
     const m = r == null ? void 0 : r.meta;
     if (!Number.isFinite(m == null ? void 0 : m.regularMarketPrice) || !Number.isFinite(m == null ? void 0 : m.regularMarketTime)) throw new Error(`No price for ${symbol}`);
-    const k = (_e = (_d = (_c = r.indicators) == null ? void 0 : _c.quote) == null ? void 0 : _d[0]) != null ? _e : {};
-    const prev = (_g = (_f = m.previousClose) != null ? _f : range2 === "1d" ? m.chartPreviousClose : null) != null ? _g : null;
+    const k = (_e = (_d = (_c = r.indicators) == null ? void 0 : _c.quote) == null ? void 0 : _d[0]) != null ? _e : {}, { base, size } = readRange(range2 != null ? range2 : "1d");
+    const prev = (_g = (_f = m.previousClose) != null ? _f : base === "1d" ? m.chartPreviousClose : null) != null ? _g : null;
+    const points = ((_h = r.timestamp) != null ? _h : []).map((t, i) => {
+      var _a2, _b2, _c2, _d2, _e2, _f2;
+      return [t * 1e3, (_a2 = k.open) == null ? void 0 : _a2[i], (_b2 = k.high) == null ? void 0 : _b2[i], (_c2 = k.low) == null ? void 0 : _c2[i], (_d2 = k.close) == null ? void 0 : _d2[i], (_f2 = (_e2 = k.volume) == null ? void 0 : _e2[i]) != null ? _f2 : 0];
+    }).filter((p) => p.every(Number.isFinite));
     return {
       quote: { symbol, name: m.longName || m.shortName || symbol, price: m.regularMarketPrice, prev, time: m.regularMarketTime * 1e3 },
-      points: ((_h = r.timestamp) != null ? _h : []).map((t, i) => {
-        var _a2, _b2, _c2, _d2, _e2, _f2;
-        return [t * 1e3, (_a2 = k.open) == null ? void 0 : _a2[i], (_b2 = k.high) == null ? void 0 : _b2[i], (_c2 = k.low) == null ? void 0 : _c2[i], (_d2 = k.close) == null ? void 0 : _d2[i], (_f2 = (_e2 = k.volume) == null ? void 0 : _e2[i]) != null ? _f2 : 0];
-      }).filter((p) => p.every(Number.isFinite))
+      points: size === "10m" ? inTens(points, symbol) : points
     };
   }
   function readCandles(body, symbol, live2 = false) {
@@ -1365,6 +1400,10 @@ KIRLOSIND ANUP MAHLOG
     if (!isOption(s)) return isCommodity(s) ? s : stock(s);
     return Date.now() < parseOption(s).ends ? s : bad("This option has ended.");
   };
+  var small = (day3) => Object.fromEntries(Object.entries(day3).map(([s, { prev, closes, time }]) => {
+    const step = Math.max(1, Math.ceil(closes.length / 30)), into = (time + 5.5 * 36e5) % 864e5 / 6e4 - 555;
+    return [s, { prev, line: closes.filter((_, i) => i % step === 0 || i === closes.length - 1), part: Math.min(1, Math.max(0.05, into / 370)) }];
+  }));
   var routes = {
     "GET /api/state": () => state(),
     "GET /api/ideas": ideas,
@@ -1381,7 +1420,8 @@ KIRLOSIND ANUP MAHLOG
     },
     "GET /api/chart": (q) => {
       const s = q.get("symbol");
-      const symbol = isIndex(s) ? s : tradable(s), range2 = q.get("range") || "1d";
+      const symbol = isIndex(s) ? s : tradable(s), size = q.get("size"), range2 = (q.get("range") || "1d") + (size ? `@${size}` : "");
+      const { size: candle } = readRange(range2);
       const data = chart(symbol, range2);
       if (!q.get("ind")) return data;
       let lead = [];
@@ -1389,7 +1429,7 @@ KIRLOSIND ANUP MAHLOG
         lead = chart(symbol, range2 + "+").points;
       } catch {
       }
-      return { ...data, ind: indicators2(data.points, lead, range2 === "1d" || range2 === "5d") };
+      return { ...data, ind: indicators2(data.points, lead, candle !== "1d" && candle !== "1wk") };
     },
     // The three percentages for 20 of the 1000 largest companies at a time: [company, trend, indicators, close, change %].
     "GET /api/rank": (q) => {
@@ -1401,6 +1441,19 @@ KIRLOSIND ANUP MAHLOG
         return [(_b = (_a = s.company) == null ? void 0 : _a.pct) != null ? _b : null, (_d = (_c = s.trend) == null ? void 0 : _c.pct) != null ? _d : null, (_f = (_e = s.indicators) == null ? void 0 : _e.pct) != null ? _f : null, n ? c[n - 1].c : null, n > 1 ? Math.round((c[n - 1].c / c[n - 2].c - 1) * 1e4) / 100 : null, s.asOf];
       };
       return { symbols: all, total: TOP1000.length, rows: all.map((s) => found[s] ? row(found[s]) : null), at: now, live: Object.values(found).some((x) => moving(x.candles, now)) };
+    },
+    // Small day charts for lists: the previous close and about 30 prices of the day.
+    "GET /api/spark": (q) => {
+      var _a;
+      const all = [...new Set(String((_a = q.get("symbols")) != null ? _a : "").split(","))].filter((s) => isStock(s) || isIndex(s)).slice(0, 60);
+      return all.length ? small(day(all).day) : {};
+    },
+    "GET /api/movers": () => {
+      const { day: day3 } = day(TOP1000.slice(0, 100));
+      const list = Object.entries(day3).filter(([, d]) => d.prev > 0).map(([symbol, d]) => ({ symbol, price: d.closes.at(-1), chg: (d.closes.at(-1) / d.prev - 1) * 100 })).sort((a, b) => b.chg - a.chg);
+      if (!list.length) throw new Error("no prices arrived");
+      const up = list.filter((x) => x.chg > 0).slice(0, 5), down = list.filter((x) => x.chg < 0).slice(-5).reverse();
+      return { up, down, time: Math.max(...Object.values(day3).map((d) => d.time)), lines: small(Object.fromEntries([...up, ...down].map((x) => [x.symbol, day3[x.symbol]]))) };
     },
     "GET /api/options": (q) => {
       const root = q.get("root") === "BANKNIFTY" ? "BANKNIFTY" : "NIFTY", dates = expiries(root, Date.now());
@@ -1527,7 +1580,7 @@ KIRLOSIND ANUP MAHLOG
       lock.releaseLock();
     }
   }
-  var READ_ONLY = ["GET /api/ideas", "GET /api/search", "GET /api/chart", "GET /api/backtest", "GET /api/options", "GET /api/scores", "GET /api/rank"];
+  var READ_ONLY = ["GET /api/ideas", "GET /api/search", "GET /api/chart", "GET /api/backtest", "GET /api/options", "GET /api/scores", "GET /api/rank", "GET /api/spark", "GET /api/movers"];
   function doGet() {
     return HtmlService.createHtmlOutputFromFile("Index").setTitle("Paper Trading").addMetaTag("viewport", "width=device-width, initial-scale=1");
   }

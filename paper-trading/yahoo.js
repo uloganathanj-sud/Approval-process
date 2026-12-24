@@ -1,8 +1,31 @@
 // Requests to, and answers from, Yahoo Finance's public endpoints (unofficial, no key needed).
 import { VIX, isOption, parseOption, optionChart } from './options.js';
-const RANGES = { '1d': '5m', '5d': '15m', '1mo': '1d', '6mo': '1d', '1y': '1d', '5y': '1wk' };
+// Chart ranges with the candle sizes each may use, the usual one first. A range is written "1d" or, with a size, "1d@15m".
+export const SIZES = {
+  '1d': ['5m', '1m', '10m', '15m', '1h'], '5d': ['15m', '5m', '10m', '1h'], '1mo': ['1d', '15m', '1h'],
+  '6mo': ['1d', '1h', '1wk'], '1y': ['1d', '1wk'], '5y': ['1wk', '1d'],
+};
 // Longer history with the same candles, so that averages are ready at the chart's left edge.
-export const LEAD = { '1d': '5d', '5d': '1mo', '1mo': '2y', '6mo': '2y', '1y': '2y', '5y': '10y' };
+const LEAD = {
+  '1m': () => '5d', '5m': (r) => (r === '1d' ? '5d' : '1mo'), '10m': () => '1mo', '15m': (r) => (r === '1mo' ? '60d' : '1mo'),
+  '1h': (r) => (r === '6mo' ? '1y' : '6mo'), '1d': (r) => (r === '5y' ? '10y' : '2y'), '1wk': () => '10y',
+};
+export function readRange(range) {
+  const [base, size] = range.replace('+', '').split('@');
+  if (!Object.prototype.hasOwnProperty.call(SIZES, base) || (size && !SIZES[base].includes(size))) throw new Error('Unknown range');
+  return { base, size: size ?? SIZES[base][0], lead: range.endsWith('+') };
+}
+// The source has no ten-minute candles, so they are made from pairs of five-minute ones, counted from the 9:15 opening.
+export function inTens(points, symbol) {
+  const from = symbol.includes('=') ? 0 : 5, out = [];
+  let last = null;
+  for (const [t, o, h, l, c, v] of points) {
+    const k = Math.floor((t / 60e3 + from) / 10), p = out.at(-1);
+    if (p && k === last) { p[2] = Math.max(p[2], h); p[3] = Math.min(p[3], l); p[4] = c; p[5] += v; } else out.push([t, o, h, l, c, v]);
+    last = k;
+  }
+  return out;
+}
 
 export const isStock = (s) => typeof s === 'string' && /^[A-Z0-9&-]{1,20}\.(NS|BO)$/.test(s);
 export const INDICES = ['^NSEI', '^BSESN', '^NSEBANK', '^CNXIT'];
@@ -46,9 +69,8 @@ export function candlesInRupees(list, fx, symbol) {
 
 // A range ending in "+" asks for its longer history.
 export function chartPath(symbol, range) {
-  const base = range.replace('+', '');
-  if (!RANGES[base]) throw new Error('Unknown range');
-  return `/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range === base ? base : LEAD[base]}&interval=${RANGES[base]}`;
+  const { base, size, lead } = readRange(range);
+  return `/v8/finance/chart/${encodeURIComponent(symbol)}?range=${lead ? LEAD[size](base) : base}&interval=${size === '10m' ? '5m' : size}`;
 }
 export const candlesPath = (symbol, range = '5y') => `/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=1d`;
 // Today's five-minute prices of up to 20 stocks in one answer.
@@ -73,11 +95,12 @@ export function readChart(body, symbol, range) {
   const r = body?.chart?.result?.[0];
   const m = r?.meta;
   if (!Number.isFinite(m?.regularMarketPrice) || !Number.isFinite(m?.regularMarketTime)) throw new Error(`No price for ${symbol}`);
-  const k = r.indicators?.quote?.[0] ?? {};
-  const prev = m.previousClose ?? (range === '1d' ? m.chartPreviousClose : null) ?? null;
+  const k = r.indicators?.quote?.[0] ?? {}, { base, size } = readRange(range ?? '1d');
+  const prev = m.previousClose ?? (base === '1d' ? m.chartPreviousClose : null) ?? null;
+  const points = (r.timestamp ?? []).map((t, i) => [t * 1000, k.open?.[i], k.high?.[i], k.low?.[i], k.close?.[i], k.volume?.[i] ?? 0]).filter((p) => p.every(Number.isFinite));
   return {
     quote: { symbol, name: m.longName || m.shortName || symbol, price: m.regularMarketPrice, prev, time: m.regularMarketTime * 1000 },
-    points: (r.timestamp ?? []).map((t, i) => [t * 1000, k.open?.[i], k.high?.[i], k.low?.[i], k.close?.[i], k.volume?.[i] ?? 0]).filter((p) => p.every(Number.isFinite)),
+    points: size === '10m' ? inTens(points, symbol) : points,
   };
 }
 

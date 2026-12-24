@@ -68,9 +68,15 @@ Nifty (weekly) and Bank Nifty (monthly) calls and puts can be bought and sold on
 - **At expiry** a held option is settled at the index's close that day, without charges. `HOLIDAYS` in `options.js` moves expiry dates and needs NSE's 2027 list.
 - **Open interest as a signal:** put-call ratio, max pain, open-interest changes and two learned models were tested on NSE's daily files. On the 96 days they had not seen, both models had the next day's Nifty direction right 49% of the time, so nothing here uses them.
 
+## Chart candles and span
+
+Above the chart is the size of one candle (1, 5, 10, 15 minutes, 1 hour, 1 day, 1 week); below it is how much time the chart covers (1 day to 5 years). Small candles are only offered for short spans, so choosing a pair that does not fit moves the other one along. Ten-minute candles are made from pairs of five-minute ones, because the source has none. Commodities and options offer spans up to one month.
+
+The home screen's "biggest moves" cover the 100 largest companies only. The small line beside a stock is its latest trading day; the dashes are the close before it.
+
 ## Chart indicators
 
-The button under the chart turns these on and off: SMA 20/50/200, EMA 9/21, Bollinger Bands (20, 2), VWAP (1D and 5D only), Supertrend (10, 3), volume, RSI 14, MACD (12, 26, 9), Stochastic (14, 3, 3) and ADX 14. The choice is remembered. Move over the chart to read the values at any candle. The calculations are in `indicators.js`; they do not place orders.
+The button under the chart turns these on and off: SMA 20/50/200, EMA 9/21, Bollinger Bands (20, 2), VWAP (candles up to one hour), Supertrend (10, 3), volume, RSI 14, MACD (12, 26, 9), Stochastic (14, 3, 3) and ADX 14. The choice is remembered. Move over the chart to read the values at any candle. The calculations are in `indicators.js`; they do not place orders.
 
 ## Auto trading (practice money)
 
