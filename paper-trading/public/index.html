@@ -15,6 +15,7 @@ button,input{font:inherit;color:inherit;background:var(--card);border:1px solid 
 table{width:100%;border-collapse:collapse;white-space:nowrap}th{font-weight:500;color:var(--mute);font-size:13px}th,td{padding:7px 10px;text-align:right;border-top:1px solid var(--line)}th:first-child,td:first-child{text-align:left}td button{padding:3px 8px}
 select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 10px;width:100%;display:block}dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;width:min(420px,92vw)}dialog::backdrop{background:#0008}.exit label{display:block;margin-top:6px}.exit input[type=checkbox]{width:auto;margin-right:6px}#btForm label,#limForm label,#alForm label{max-width:190px}
 #go{width:100%;background:var(--up);color:var(--card);border:0;font-weight:600}#go.sell{background:var(--down)}#msg{min-height:22px;margin:10px 0 0}#err{color:var(--down)}svg{width:100%;height:260px;display:block}#price{font-size:26px;font-weight:600}
+@media(max-width:700px){header,main{padding:10px}input,select{font-size:16px!important}button{min-height:42px}table,tbody,tr,td{display:block;white-space:normal!important}tr:has(th){display:none}tr{border-top:1px solid var(--line);padding:8px 0}td,td:first-child{border:0;padding:3px 0;display:flow-root;text-align:right}td::before{content:attr(data-l);color:var(--mute);font-size:13px;text-align:left;float:left;max-width:45%}#ideas td:nth-child(2){display:block;text-align:left}#ideas td:nth-child(2)::before,td[data-l='']::before{display:none}td:empty{display:none}.stats{gap:10px 24px}.stats b{font-size:17px}}
 </style></head><body>
 <header><h1>Paper Trading</h1><span id="idx"></span><span id="open" class="mute"></span><span id="err" role="alert"></span></header>
 <main>
@@ -52,7 +53,9 @@ const pct=(q)=>q?.prev?(q.price/q.prev-1)*100:null;const pc=(p)=>p==null?'':`<sp
 const short=(s)=>s.replace(/\.NS$/,'').replace(/\.BO$/,' (BSE)');
 const ist=(t,o)=>new Date(t).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',...o});
 let S=null,sel='RELIANCE.NS',side='BUY',type='MARKET',range='1d',quote=null,found=null,seq=0;
-async function api(p,b){const r=await fetch('/api/'+p,b&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});const d=await r.json();if(!r.ok)throw Error(d.error);return d}
+const GAS=window.google?.script?.run;
+async function api(p,b){if(GAS)return new Promise((ok,no)=>{const[path,q]=p.split('?');google.script.run.withSuccessHandler((t)=>{const r=JSON.parse(t);r.error?no(Error(r.error)):ok(r.data)}).withFailureHandler(no).api(JSON.stringify({name:(b?'POST':'GET')+' /api/'+path,query:Object.fromEntries(new URLSearchParams(q)),body:b??null}))});
+const r=await fetch('/api/'+p,b&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});const d=await r.json();if(!r.ok)throw Error(d.error);return d}
 function list(){const items=found??(S?.watchlist??[]).map((s)=>({symbol:s,name:S.quotes[s]?.name??''}));
 $('list').innerHTML=items.map((x)=>{const q=S?.quotes[x.symbol];return `<button class="stock" data-s="${esc(x.symbol)}" aria-current="${x.symbol===sel}"><span><b>${esc(short(x.symbol))}</b><br><span class="mute">${esc(x.name)}</span></span><span>${q?inr(q.price)+'<br>'+pc(pct(q)):''}</span></button>`}).join('')||`<p class="mute">${found?'No NSE or BSE stock found.':'Search for a stock to add it.'}</p>`}
 function form(){document.querySelectorAll('[data-side]').forEach((b)=>b.setAttribute('aria-pressed',b.dataset.side===side));document.querySelectorAll('[data-type]').forEach((b)=>b.setAttribute('aria-pressed',b.dataset.type===type));
@@ -97,13 +100,13 @@ get(){if(!f.on.checked)return null;const t=f.trail.checked;return{stop:n('stop')
 f.on.onchange=()=>{if(f.on.checked)u.fill(u.now());u.show()};$(id).oninput=u.show;u.now=()=>u.price;return u}
 const ordX=exitUI('ordExit'),dlgX=exitUI('dlgExit');ordX.now=()=>type==='LIMIT'&&+$('lim').value>0?+$('lim').value:quote?.price??0;
 function guard(s){const g=S.guards[s],t=S.auto.trades.find((x)=>x.symbol===s&&x.status==='HELD');if(t)return `${inr(t.stop)} / ${inr(t.target)} <span class="mute">ஆட்டோ</span>`;return `${g?`${inr(g.stop)} / ${inr(g.target)}${g.step?' <span class="mute">ஏறும்</span>':''} `:''}<button data-guard="${esc(s)}">${g?'மாற்று':'வை'}</button>`}
-let seen=+(localStorage.getItem('seenEvent')||0);
+let seen=0;try{seen=+(localStorage.getItem('seenEvent')||0)}catch{}
 function drawSafe(){$('alName').textContent=$('btName').textContent=short(sel);const d=S.day,e=S.summary.equity;
 $('day').innerHTML=d?.halted?'<p class="down"><b>இன்றைய நஷ்ட வரம்பு எட்டியது. இன்று இனி வாங்க முடியாது; விற்கலாம்.</b></p>':d&&e!=null?`<p>இன்றைய லாபம் / நஷ்டம்: <b class="${cls(e-d.start)}">${sign(e-d.start)}</b></p>`:'';
 $('alerts').innerHTML=S.alerts.length?`<table><tr><th>அலர்ட்<th>விலை<th>நிலை<th></tr>${S.alerts.map((a)=>`<tr><td>${esc(short(a.symbol))}<td>${inr(a.price)} ${a.dir==='ABOVE'?'க்கு மேல்':'க்கு கீழ்'}<td>${a.hitAt?'வந்தது '+ist(a.hitAt,{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'காத்திருக்கு'}<td><button data-alert="${a.id}">நீக்கு</button></tr>`).join('')}</table>`:'';
 $('events').innerHTML=S.events.length?'<h2 style="margin-top:14px">நடந்தவை</h2>'+S.events.slice(0,10).map((x)=>`<div>${ist(x.at,{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})} · ${esc(x.text)}</div>`).join(''):'';
-const fresh=S.events.filter((x)=>x.id>seen);if(fresh.length){seen=fresh[0].id;localStorage.setItem('seenEvent',seen);if('Notification'in window&&Notification.permission==='granted')fresh.slice(0,5).forEach((x)=>new Notification('Paper Trading',{body:x.text}))}
-$('notify').hidden=!('Notification'in window)||Notification.permission!=='default';
+const fresh=S.events.filter((x)=>x.id>seen);if(fresh.length){seen=fresh[0].id;try{localStorage.setItem('seenEvent',seen)}catch{}if('Notification'in window&&Notification.permission==='granted')fresh.slice(0,5).forEach((x)=>new Notification('Paper Trading',{body:x.text}))}
+$('notify').hidden=GAS||!('Notification'in window)||Notification.permission!=='default';
 const j=S.journal;$('journal').innerHTML=j.trades?[['முடிந்த ட்ரேட்',j.trades],['லாபம் வந்தவை',`${j.wins} (${Math.round(j.wins/j.trades*100)}%)`],['சராசரி லாபம்',inr(j.avgWin)],['சராசரி நஷ்டம்',inr(j.avgLoss)],['சிறந்தது',sign(j.best)],['மோசமானது',sign(j.worst)]].map(([k,v])=>`<div><span class="mute">${k}</span><b>${v}</b></div>`).join(''):''}
 const say=(id,t,bad)=>{$(id).textContent=t;$(id).className=bad?'down':'up'};
 $('limForm').onsubmit=async(e)=>{e.preventDefault();try{const v=$('limit').value;await api('limit',{amount:v===''?null:+v});say('safeMsg',v===''?'நஷ்ட வரம்பு நீக்கப்பட்டது.':'நஷ்ட வரம்பு சேமிக்கப்பட்டது.');await refresh()}catch(x){say('safeMsg',x.message,1)}};
@@ -132,5 +135,7 @@ $('qty').oninput=()=>{$('amt').value='';form()};
 function byAmount(){const p=type==='LIMIT'?+$('lim').value:quote?.price;if(+$('amt').value>0&&p>0)$('qty').value=Math.floor($('amt').value/(p*1.0013));form()}
 $('amt').oninput=$('lim').oninput=byAmount;
 let timer;$('q').oninput=()=>{clearTimeout(timer);const q=$('q').value.trim();if(!q){found=null;list();return}timer=setTimeout(async()=>{try{const r=await api('search?q='+encodeURIComponent(q));if($('q').value.trim()===q){found=r;list()}}catch(e){$('list').innerHTML=`<p class="down">${esc(e.message)}</p>`}},300)};
-ranges();form();refresh().then(chart);setInterval(()=>{if(!document.hidden)refresh().then(chart)},15000);
+ranges();form();refresh().then(chart);setInterval(()=>{if(!document.hidden)refresh().then(chart)},GAS?30000:15000);
+// On a phone each table row becomes a card, so every cell needs its column name.
+new MutationObserver(()=>document.querySelectorAll('main table').forEach((t)=>{const h=[...t.querySelectorAll('th')].map((x)=>x.textContent);t.querySelectorAll('td').forEach((d)=>{if(d.dataset.l==null)d.dataset.l=h[d.cellIndex]??''})})).observe(document.querySelector('main'),{childList:true,subtree:true});
 </script></body></html>

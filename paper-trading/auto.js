@@ -45,7 +45,7 @@ export function manage(a, quotes, now) {
     if (a.auto.trail && q.price > t.stop && q.price < t.target) {
       const step = (t.buy - (t.guard?.start ?? t.stop)) / 2;
       t.guard ??= newGuard({ stop: t.stop, target: t.target, step, move: step }, t.buy);
-      if (ratchet(t.guard, q.price)) { t.stop = t.guard.stop; changed = true; event(a, `${t.symbol}: auto stop loss raised to ₹${t.stop.toFixed(2)}`, now); }
+      if (ratchet(t.guard, q.price)) { t.stop = t.guard.stop; changed = true; event(a, `${t.symbol}: auto stop loss raised to ₹${t.stop.toFixed(2)}`, now, true); }
     }
     const reason = q.price <= t.stop ? (t.guard && t.stop > t.guard.start ? 'TRAIL' : 'STOP') : q.price >= t.target ? 'TARGET' : now - t.heldAt > HOLD_DAYS * DAY ? 'TIME' : null;
     const qty = Math.min(t.qty, held - reservedQty(a, t.symbol));
@@ -91,6 +91,7 @@ export function enter(a, ideas, quotes, now) {
     try {
       if (a.auto.mode === 'FULL') buy(a, t, q, now);
       a.auto.trades.unshift(t);
+      event(a, t.status === 'ASK' ? `${t.symbol}: buy ${qty} at ₹${t.buy.toFixed(2)} or less? Waiting for your answer.` : `${t.symbol}: auto order to buy ${qty} at ₹${t.buy.toFixed(2)}`, now);
       used += qty * i.plan.buy; placed++;
     } catch (e) { if (!(e instanceof OrderError)) throw e; } // usually not enough free cash
   }

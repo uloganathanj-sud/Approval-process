@@ -13,6 +13,7 @@ Needs Node 20 or newer; there is nothing to install. The account is saved in `da
 - **Market hours:** orders fill 09:15-15:30 IST on weekdays, and only if the stock traded in the last 20 minutes, which also covers holidays.
 - **Prices** come from Yahoo Finance's unofficial endpoint. They can be delayed and the endpoint can change. For an official live feed, replace `market.js` with a broker API.
 - **Charges** approximate delivery trades with zero brokerage; DP charges are left out.
+- To open it on a phone, see [gas/README.md](gas/README.md).
 - The server listens on this computer only and has no login. Add one before hosting it anywhere.
 
 ## Ideas (which stock, what price)

@@ -2,8 +2,9 @@
 import { placeOrder, cancelOrder, isLive, istDate, OrderError } from './engine.js';
 const r2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 
-export function event(a, text, now) {
-  a.events.unshift({ id: a.nextId++, text, at: now });
+// Quiet events are shown in the app but not emailed.
+export function event(a, text, now, quiet = false) {
+  a.events.unshift({ id: a.nextId++, text, at: now, quiet });
   a.events.length = Math.min(a.events.length, 100);
 }
 
@@ -71,7 +72,7 @@ export function runGuards(a, quotes, now) {
       : g.target != null && q.price >= g.target ? 'TARGET' : null;
     if (!reason) {
       const high = g.high;
-      if (ratchet(g, q.price)) event(a, `${symbol}: stop loss raised to ₹${g.stop.toFixed(2)}`, now);
+      if (ratchet(g, q.price)) event(a, `${symbol}: stop loss raised to ₹${g.stop.toFixed(2)}`, now, true);
       changed ||= g.high !== high;
       continue;
     }
