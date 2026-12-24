@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { companyScore, prepare, trendScore, indicatorScore, scores } from '../scores.js';
-import { readCompany } from '../yahoo.js';
+import { readCompany, readCandles, bringUp, moving, dayKey } from '../yahoo.js';
 
 const wave = (drift, n = 500) => Array.from({ length: n }, (_, i) => { const c = 500 * Math.exp(drift * i) * (1 + 0.02 * Math.sin(i / 4)); return { t: i * 86400e3, o: c, h: c * 1.01, l: c * 0.99, c }; });
 const firm = { profit: 20, profitBefore: 10, sales: 100, salesBefore: 80, quarter: 5, quarterBefore: 4, equity: 100, debt: 10, cash: 25, pe: 15, lender: false };
@@ -36,4 +36,18 @@ test('company figures are matched by date', () => {
   const f = readCompany({ timeseries: { result: [row('annualNetIncome', [['2025-03-31', 1], ['2026-03-31', 2]]), row('annualTotalDebt', [['2025-03-31', 9]]),
     row('quarterlyNetIncome', [['2025-06-30', 3], ['2025-12-31', 4], ['2026-06-30', 6]])] } });
   assert.deepEqual([f.debt, f.quarter, f.quarterBefore, f.lender], [null, 6, 3, true]);
+});
+
+test("today's candle joins only when asked for, and follows the latest price", () => {
+  const now = Date.now(), at = (h) => Math.floor((now + 5.5 * 3600e3) / 86400e3) * 86400e3 - 5.5 * 3600e3 + h * 3600e3;
+  // Yesterday, then today listed twice: from the open and at the latest price.
+  const t = [at(9.25) - 86400e3, at(9.25), at(11)], body = { chart: { result: [{ timestamp: t.map((x) => x / 1000), indicators: { quote: [{ open: [10, 11, 12], high: [12, 13, 14], low: [9, 10.5, 11.5], close: [11, 12, 13] }] } }] } };
+  const c = readCandles(body, 'GC=F', true);
+  assert.equal(readCandles(body, 'GC=F').length, 1);
+  assert.deepEqual(c.at(-1), { t: at(11), o: 11, h: 14, l: 10.5, c: 13 }); assert.equal(c.length, 2);
+  assert.deepEqual(bringUp(c, { time: at(12), closes: [12, 15, 9] }).at(-1), { t: at(12), o: 11, h: 15, l: 9, c: 9 });
+  assert.equal(bringUp(c, { time: at(12) - 86400e3, closes: [1] }), c); // an earlier day's prices change nothing
+  assert.deepEqual(bringUp(c.slice(0, 1), { time: at(12), closes: [12, 15, 9] }).at(-1), { t: at(12), o: 12, h: 15, l: 9, c: 9 }); // today's candle was missing
+  assert.ok(moving(c, at(11)) && !moving(c, at(16)) && !moving(c.slice(0, 1), at(11)));
+  assert.notEqual(dayKey(at(15)), dayKey(at(16)));
 });

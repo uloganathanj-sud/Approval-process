@@ -81,17 +81,32 @@ export function readChart(body, symbol, range) {
   };
 }
 
-// Five years of finished daily candles. Today's candle is left out until trading has ended.
-export function readCandles(body, symbol) {
+// Finished daily candles. Today's is left out until trading has ended, unless "live" asks for it as it stands now.
+export function readCandles(body, symbol, live = false) {
   const r = body?.chart?.result?.[0], q = r?.indicators?.quote?.[0];
   if (!q) throw new Error(`No history for ${symbol}`);
   const now = new Date(Date.now() + 5.5 * 3600e3);
   const today = Math.floor(now / 86400e3), ended = isStock(symbol) && now.getUTCHours() * 60 + now.getUTCMinutes() >= 945;
   const data = (r.timestamp ?? []).map((t, i) => ({ t: t * 1000, o: q.open[i], h: q.high[i], l: q.low[i], c: q.close[i] }))
     .filter((d) => [d.o, d.h, d.l, d.c].every((n) => Number.isFinite(n) && n > 0))
-    .filter((d) => ended || Math.floor((d.t + 5.5 * 3600e3) / 86400e3) < today);
-  return data;
+    .filter((d) => live || ended || Math.floor((d.t + 5.5 * 3600e3) / 86400e3) < today);
+  // The source can list the running day twice: once from the open and once at the latest price.
+  return live ? data.reduce((all, d) => (all.length && istDay(all.at(-1).t) === istDay(d.t) ? [...all.slice(0, -1), joinDay(all.at(-1), d)] : (all.push(d), all)), []) : data;
 }
+const istDay = (t) => Math.floor((t + 5.5 * 3600e3) / 86400e3);
+const joinDay = (a, b) => ({ t: b.t, o: a.o, h: Math.max(a.h, b.h), l: Math.min(a.l, b.l), c: b.c });
+
+// Brings the candles up to date with a stock's five-minute prices, adding today's if it is not there yet.
+export function bringUp(candles, spark) {
+  const last = candles.at(-1);
+  if (!last || !spark || spark.time <= last.t) return candles;
+  const now = { t: spark.time, o: spark.closes[0], h: Math.max(...spark.closes), l: Math.min(...spark.closes), c: spark.closes.at(-1) };
+  return istDay(last.t) === istDay(now.t) ? [...candles.slice(0, -1), joinDay(last, now)] : [...candles, now];
+}
+// Changes at midnight and again when the day's closing prices are in, after which older copies are fetched anew.
+export const dayKey = (now) => { const t = now + 5.5 * 3600e3; return `${istDay(now)}${t % 86400e3 >= 945 * 60e3 ? 'closed' : ''}`; };
+// Is this day's candle still moving?
+export const moving = (candles, now) => candles.length > 0 && istDay(candles.at(-1).t) === istDay(now) && !dayKey(now).endsWith('closed');
 
 // Yearly sales and profit, and P/E. Null when there are no results.
 export function readCompany(body) {

@@ -197,15 +197,22 @@ var App = (() => {
       }).filter((p) => p.every(Number.isFinite))
     };
   }
-  function readCandles(body, symbol) {
+  function readCandles(body, symbol, live2 = false) {
     var _a, _b, _c, _d, _e;
     const r = (_b = (_a = body == null ? void 0 : body.chart) == null ? void 0 : _a.result) == null ? void 0 : _b[0], q = (_d = (_c = r == null ? void 0 : r.indicators) == null ? void 0 : _c.quote) == null ? void 0 : _d[0];
     if (!q) throw new Error(`No history for ${symbol}`);
     const now = new Date(Date.now() + 5.5 * 36e5);
     const today2 = Math.floor(now / 864e5), ended = isStock(symbol) && now.getUTCHours() * 60 + now.getUTCMinutes() >= 945;
-    const data = ((_e = r.timestamp) != null ? _e : []).map((t, i) => ({ t: t * 1e3, o: q.open[i], h: q.high[i], l: q.low[i], c: q.close[i] })).filter((d) => [d.o, d.h, d.l, d.c].every((n) => Number.isFinite(n) && n > 0)).filter((d) => ended || Math.floor((d.t + 5.5 * 36e5) / 864e5) < today2);
-    return data;
+    const data = ((_e = r.timestamp) != null ? _e : []).map((t, i) => ({ t: t * 1e3, o: q.open[i], h: q.high[i], l: q.low[i], c: q.close[i] })).filter((d) => [d.o, d.h, d.l, d.c].every((n) => Number.isFinite(n) && n > 0)).filter((d) => live2 || ended || Math.floor((d.t + 5.5 * 36e5) / 864e5) < today2);
+    return live2 ? data.reduce((all, d) => all.length && istDay(all.at(-1).t) === istDay(d.t) ? [...all.slice(0, -1), joinDay(all.at(-1), d)] : (all.push(d), all), []) : data;
   }
+  var istDay = (t) => Math.floor((t + 5.5 * 36e5) / 864e5);
+  var joinDay = (a, b) => ({ t: b.t, o: a.o, h: Math.max(a.h, b.h), l: Math.min(a.l, b.l), c: b.c });
+  var dayKey = (now) => {
+    const t = now + 5.5 * 36e5;
+    return `${istDay(now)}${t % 864e5 >= 945 * 6e4 ? "closed" : ""}`;
+  };
+  var moving = (candles2, now) => candles2.length > 0 && istDay(candles2.at(-1).t) === istDay(now) && !dayKey(now).endsWith("closed");
   function readCompany(body) {
     var _a, _b, _c, _d, _e, _f, _g, _h;
     const rows = (type) => {
@@ -310,6 +317,7 @@ var App = (() => {
     });
     return { day: out, missing: symbols.filter((s) => !out[s]).length };
   }
+  var live = (symbols) => histories(symbols, true);
   function histories(symbols, recent = false) {
     const all = [...symbols], found = {}, errors = {}, firms = {}, fresh = {};
     const cache = CacheService.getScriptCache(), hits = cache.getAll(all.map((s) => `g|${s}`));
@@ -330,7 +338,7 @@ var App = (() => {
       try {
         if (r.error) throw new Error(r.error);
         if (isCommodity(s) && fx.error) throw new Error(fx.error);
-        const c = readCandles(r.body, sourceOf(s));
+        const c = readCandles(r.body, sourceOf(s), recent && !isCommodity(s));
         found[s] = { candles: isCommodity(s) ? candlesInRupees(c, readCandles(fx.body, RUPEES), s) : c, company: (_a = firms[s]) != null ? _a : null };
       } catch (e) {
         errors[s] = e.message;
@@ -413,8 +421,8 @@ var App = (() => {
     if (type !== "MARKET" && type !== "LIMIT") throw new OrderError("Type must be MARKET or LIMIT.");
     if (!Number.isInteger(qty) || qty < 1 || qty > 1e6) throw new OrderError("Quantity must be a whole number from 1 to 1,000,000.");
     if (type === "LIMIT" && !(Number.isFinite(limit) && limit > 0)) throw new OrderError("Enter a limit price above zero.");
-    const live = isLive(quote2, now);
-    if (type === "MARKET" && !live) throw new OrderError("The market is closed. Place a limit order and it will wait for the market to open.");
+    const live2 = isLive(quote2, now);
+    if (type === "MARKET" && !live2) throw new OrderError("The market is closed. Place a limit order and it will wait for the market to open.");
     if (side === "BUY") {
       if (((_a = a.day) == null ? void 0 : _a.halted) && a.day.date === istDate(now)) throw new OrderError("Daily loss limit reached: no more buying today. You can still sell.");
       const need = buyCost(qty, type === "LIMIT" ? limit : quote2.price, symbol);
@@ -426,7 +434,7 @@ var App = (() => {
     }
     const order = { id: a.nextId++, symbol, side, type, qty, limit: type === "LIMIT" ? limit : null, status: "PENDING", createdAt: now };
     a.orders.unshift(order);
-    if (type === "MARKET" || live && crosses(order, quote2.price)) fill(a, order, quote2.price, now);
+    if (type === "MARKET" || live2 && crosses(order, quote2.price)) fill(a, order, quote2.price, now);
     return order;
   }
   function expire(a, symbol, price, now) {
@@ -1311,7 +1319,7 @@ KIRLOSIND ANUP MAHLOG
     var _a;
     const all = (q == null ? void 0 : q.get("kind")) === "goods" ? GOODS : [.../* @__PURE__ */ new Set([...account.watchlist, ...Object.keys(account.holdings).filter(isStock), ...SCAN])];
     const { found, errors } = histories(all);
-    const list = Object.entries(found).map(([s, x]) => ({ ...analyse(s, x.candles, x.company), scores: scores(x.candles, x.company) }));
+    const list = Object.entries(found).map(([s, x]) => analyse(s, x.candles, x.company));
     return { list: rank(list), overall: overall(list), failed: Object.keys(errors), reason: (_a = Object.values(errors)[0]) != null ? _a : null, total: all.length };
   }
   function today() {
@@ -1327,11 +1335,11 @@ KIRLOSIND ANUP MAHLOG
     if (!Object.keys(day3).length) throw new Error("no prices arrived");
     const now = Date.now(), top = strongest(day3);
     const { found } = histories(top.map((x) => x.symbol));
-    const list = choose(top, found).map((x) => ({ ...x, scores: scores(found[x.symbol].candles, found[x.symbol].company) })), asOf = Math.max(...Object.values(day3).map((d) => d.time));
-    const live = isLive({ price: 1, time: asOf }, now);
-    const kept = live && keep(account, list, now);
+    const list = choose(top, found), asOf = Math.max(...Object.values(day3).map((d) => d.time));
+    const live2 = isLive({ price: 1, time: asOf }, now);
+    const kept = live2 && keep(account, list, now);
     save();
-    return { list, live, asOf, kept, checked: NIFTY500.length - missing, missing, score: score(account), past: ((_a = account.picks) != null ? _a : []).slice(0, 50) };
+    return { list, live: live2, asOf, kept, checked: NIFTY500.length - missing, missing, score: score(account), past: ((_a = account.picks) != null ? _a : []).slice(0, 50) };
   }
   var following = () => account.auto.mode !== "OFF" || account.orders.some((o) => o.status === "PENDING") || account.auto.trades.some((t) => t.status !== "CLOSED") || Object.keys(account.guards).length > 0 || account.alerts.some((x) => !x.hitAt) || Boolean(account.dailyLimit && Object.keys(account.holdings).length);
   var late = () => [
@@ -1364,8 +1372,8 @@ KIRLOSIND ANUP MAHLOG
     "GET /api/scores": (q) => {
       var _a;
       const all = [...new Set(String((_a = q.get("symbols")) != null ? _a : "").split(","))].filter((s) => isStock(s) || isIndex(s) || isCommodity(s)).slice(0, 30);
-      const { found, errors } = histories(all);
-      return { found: Object.fromEntries(Object.entries(found).map(([s, x]) => [s, scores(x.candles, x.company)])), errors };
+      const { found, errors } = live(all), now = Date.now();
+      return { found: Object.fromEntries(Object.entries(found).map(([s, x]) => [s, { ...scores(x.candles, x.company), live: moving(x.candles, now) }])), errors };
     },
     "GET /api/search": (q) => {
       var _a;
@@ -1386,13 +1394,13 @@ KIRLOSIND ANUP MAHLOG
     // The three percentages for 20 of the 1000 largest companies at a time: [company, trend, indicators, close, change %].
     "GET /api/rank": (q) => {
       const from = Math.max(0, Math.floor(Number(q.get("from")) || 0)), all = TOP1000.slice(from, from + 20);
-      const { found } = histories(all, true);
+      const { found } = live(all), now = Date.now();
       const row = ({ candles: c, company }) => {
         var _a, _b, _c, _d, _e, _f;
         const s = scores(c, company), n = c.length;
         return [(_b = (_a = s.company) == null ? void 0 : _a.pct) != null ? _b : null, (_d = (_c = s.trend) == null ? void 0 : _c.pct) != null ? _d : null, (_f = (_e = s.indicators) == null ? void 0 : _e.pct) != null ? _f : null, n ? c[n - 1].c : null, n > 1 ? Math.round((c[n - 1].c / c[n - 2].c - 1) * 1e4) / 100 : null, s.asOf];
       };
-      return { symbols: all, total: TOP1000.length, rows: all.map((s) => found[s] ? row(found[s]) : null) };
+      return { symbols: all, total: TOP1000.length, rows: all.map((s) => found[s] ? row(found[s]) : null), at: now, live: Object.values(found).some((x) => moving(x.candles, now)) };
     },
     "GET /api/options": (q) => {
       const root = q.get("root") === "BANKNIFTY" ? "BANKNIFTY" : "NIFTY", dates = expiries(root, Date.now());

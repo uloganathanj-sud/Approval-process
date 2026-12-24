@@ -3,7 +3,7 @@
 // Keep them simple: "await call(...)" and "async (...) =>" only, with no Promise functions.
 import * as market from './market.js';
 import * as engine from './engine.js';
-import { INDICES, COMMODITIES, isStock, isIndex, isCommodity } from './yahoo.js';
+import { INDICES, COMMODITIES, isStock, isIndex, isCommodity, moving } from './yahoo.js';
 import { analyse, overall, rank } from './analysis.js';
 import { newAuto, setAuto, answer, manage, enter } from './auto.js';
 import { event, readExit, setExit, startExits, runGuards, addAlert, runAlerts, startDay, checkDay } from './protect.js';
@@ -71,7 +71,7 @@ const SCAN = ('RELIANCE TCS HDFCBANK ICICIBANK INFY SBIN BHARTIARTL ITC LT HINDU
 export async function ideas(q) {
   const all = q?.get('kind') === 'goods' ? GOODS : [...new Set([...account.watchlist, ...Object.keys(account.holdings).filter(isStock), ...SCAN])];
   const { found, errors } = await market.histories(all);
-  const list = Object.entries(found).map(([s, x]) => ({ ...analyse(s, x.candles, x.company), scores: scores(x.candles, x.company) }));
+  const list = Object.entries(found).map(([s, x]) => analyse(s, x.candles, x.company));
   return { list: rank(list), overall: overall(list), failed: Object.keys(errors), reason: Object.values(errors)[0] ?? null, total: all.length };
 }
 
@@ -87,7 +87,7 @@ async function today() {
   if (!Object.keys(day).length) throw new Error('no prices arrived');
   const now = Date.now(), top = strongest(day);
   const { found } = await market.histories(top.map((x) => x.symbol));
-  const list = choose(top, found).map((x) => ({ ...x, scores: scores(found[x.symbol].candles, found[x.symbol].company) })), asOf = Math.max(...Object.values(day).map((d) => d.time));
+  const list = choose(top, found), asOf = Math.max(...Object.values(day).map((d) => d.time));
   const live = engine.isLive({ price: 1, time: asOf }, now);
   const kept = live && keep(account, list, now);
   save();
@@ -122,8 +122,8 @@ export const routes = {
   'POST /api/today': today,
   'GET /api/scores': async (q) => {
     const all = [...new Set(String(q.get('symbols') ?? '').split(','))].filter((s) => isStock(s) || isIndex(s) || isCommodity(s)).slice(0, 30);
-    const { found, errors } = await market.histories(all);
-    return { found: Object.fromEntries(Object.entries(found).map(([s, x]) => [s, scores(x.candles, x.company)])), errors };
+    const { found, errors } = await market.live(all), now = Date.now();
+    return { found: Object.fromEntries(Object.entries(found).map(([s, x]) => [s, { ...scores(x.candles, x.company), live: moving(x.candles, now) }])), errors };
   },
   'GET /api/search': async (q) => (q.get('q')?.trim() ? market.search(q.get('q').trim().slice(0, 50)) : []),
   'GET /api/chart': async (q) => {
@@ -138,12 +138,12 @@ export const routes = {
   // The three percentages for 20 of the 1000 largest companies at a time: [company, trend, indicators, close, change %].
   'GET /api/rank': async (q) => {
     const from = Math.max(0, Math.floor(Number(q.get('from')) || 0)), all = TOP1000.slice(from, from + 20);
-    const { found } = await market.histories(all, true);
+    const { found } = await market.live(all), now = Date.now();
     const row = ({ candles: c, company }) => {
       const s = scores(c, company), n = c.length;
       return [s.company?.pct ?? null, s.trend?.pct ?? null, s.indicators?.pct ?? null, n ? c[n - 1].c : null, n > 1 ? Math.round((c[n - 1].c / c[n - 2].c - 1) * 1e4) / 100 : null, s.asOf];
     };
-    return { symbols: all, total: TOP1000.length, rows: all.map((s) => (found[s] ? row(found[s]) : null)) };
+    return { symbols: all, total: TOP1000.length, rows: all.map((s) => (found[s] ? row(found[s]) : null)), at: now, live: Object.values(found).some((x) => moving(x.candles, now)) };
   },
   'GET /api/options': async (q) => {
     const root = q.get('root') === 'BANKNIFTY' ? 'BANKNIFTY' : 'NIFTY', dates = expiries(root, Date.now());

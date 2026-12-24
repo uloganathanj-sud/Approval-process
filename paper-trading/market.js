@@ -1,6 +1,6 @@
 // Market data for the Node server. gas/market.js offers the same functions inside Google Apps Script.
 // To use a broker feed instead, replace both with ones that return the same shapes.
-import { isStock, isCommodity, sourceOf, sourcesOf, derive, RUPEES, candlesInRupees, chartPath, candlesPath, companyPath, searchPath, sparkPath, readSpark, inTwenties, readChart, readCandles, readCompany, readSearch } from './yahoo.js';
+import { isStock, isCommodity, sourceOf, sourcesOf, derive, RUPEES, candlesInRupees, chartPath, candlesPath, companyPath, searchPath, sparkPath, readSpark, inTwenties, readChart, readCandles, readCompany, readSearch, bringUp, dayKey } from './yahoo.js';
 const BASE = process.env.YAHOO_BASE || 'https://query1.finance.yahoo.com';
 
 async function get(path) {
@@ -57,14 +57,35 @@ export async function day(symbols) {
 }
 
 // Price history and company results for many stocks, a few at a time to stay polite to the source.
-// "recent" asks for two years instead of five and keeps no copy, for lists of hundreds.
-export async function histories(symbols, recent = false) {
+async function each(symbols, n, load) {
   const todo = [...symbols], found = {}, errors = {};
-  await Promise.all(Array.from({ length: recent ? 6 : 4 }, async () => {
+  await Promise.all(Array.from({ length: n }, async () => {
     for (let s; (s = todo.shift());) {
-      try { const [c, f] = await Promise.all([recent ? get(candlesPath(s, '2y')).then((b) => readCandles(b, s)) : candles(s), isStock(s) ? company(s) : null]); found[s] = { candles: c, company: f }; }
+      try { const [c, f] = await Promise.all([load(s), isStock(s) ? company(s) : null]); found[s] = { candles: c, company: f }; }
       catch (e) { errors[s] = e.cause?.message || e.message; }
     }
   }));
   return { found, errors };
+}
+export const histories = (symbols) => each(symbols, 4, candles);
+
+// The same with today's candle as it stands now. Two years are fetched once a day and kept as plain numbers, which
+// is small enough for a thousand stocks; after that only today's prices are asked for.
+const kept = new Map();
+export async function live(symbols) {
+  const now = Date.now(), key = dayKey(now), old = key.endsWith('closed') ? [] : symbols.filter((s) => kept.get(s)?.key === key && now - kept.get(s).at > 45e3);
+  const { day: fresh } = old.length ? await day(old) : { day: {} };
+  return each(symbols, 6, async (s) => {
+    if (isCommodity(s)) return candles(s);
+    const k = kept.get(s);
+    let c;
+    if (k?.key === key) {
+      c = [];
+      for (let i = 0; i < k.n.length; i += 5) c.push({ t: k.n[i], o: k.n[i + 1], h: k.n[i + 2], l: k.n[i + 3], c: k.n[i + 4] });
+      if (!fresh[s]) return c;
+      c = bringUp(c, fresh[s]);
+    } else c = readCandles(await get(candlesPath(s, '2y')), s, true);
+    kept.set(s, { key, at: now, n: Float64Array.from(c.flatMap((d) => [d.t, d.o, d.h, d.l, d.c])) });
+    return c;
+  });
 }

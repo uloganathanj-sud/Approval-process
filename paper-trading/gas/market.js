@@ -61,6 +61,8 @@ export function day(symbols) {
   return { day: out, missing: symbols.filter((s) => !out[s]).length };
 }
 
+// With today's candle as it stands now.
+export const live = (symbols) => histories(symbols, true);
 export function histories(symbols, recent = false) {
   const all = [...symbols], found = {}, errors = {}, firms = {}, fresh = {};
   const cache = CacheService.getScriptCache(), hits = cache.getAll(all.map((s) => `g|${s}`));
@@ -80,7 +82,7 @@ export function histories(symbols, recent = false) {
     try {
       if (r.error) throw new Error(r.error);
       if (isCommodity(s) && fx.error) throw new Error(fx.error);
-      const c = readCandles(r.body, sourceOf(s));
+      const c = readCandles(r.body, sourceOf(s), recent && !isCommodity(s));
       found[s] = { candles: isCommodity(s) ? candlesInRupees(c, readCandles(fx.body, RUPEES), s) : c, company: firms[s] ?? null };
     } catch (e) { errors[s] = e.message; }
   });
