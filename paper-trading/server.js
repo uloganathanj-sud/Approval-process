@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as market from './market.js';
 import * as engine from './engine.js';
-import { analyse, rank } from './analysis.js';
+import { analyse, overall, rank } from './analysis.js';
 import { newAuto, setAuto, answer, manage, enter } from './auto.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -49,7 +49,7 @@ async function ideas() {
       try { const [c, f] = await Promise.all([market.candles(s), market.company(s)]); list.push(analyse(s, c, f)); } catch (e) { failed.push(s); reason = e.cause?.message || e.message; }
     }
   }));
-  return { list: rank(list), failed, reason, total };
+  return { list: rank(list), overall: overall(list), failed, reason, total };
 }
 
 const bad = (msg) => { throw new engine.OrderError(msg); };

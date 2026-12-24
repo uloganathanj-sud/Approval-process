@@ -24,6 +24,7 @@ Needs Node 20 or newer; there is nothing to install. The account is saved in `da
 - **"முன்பு"** replays the same rules over the stock's last five years, after 0.25% costs, waiting 5 days for the buy price and holding about 20 trading days at most. A stock is a "buy" idea only with at least 8 past trades and a positive average.
 - **Company results:** yearly profit, sales and P/E are shown. A loss, or lower profit than the year before, holds back a buy idea. This part is not in the past record.
 - **Percentages** are how often the rules made money in the past, not the chance that the price will rise. The one-year figure uses overlapping periods, so it rests on only a few separate years.
+- **Record when last checked (24 Dec 2026, 32 stocks, 5 years):** 964 "may rise" trades, 45% made money, +0.66% each on average after costs. After 362 "falling trend" signals the price was lower 20 days later only 42% of the time, so that label means "do not buy now", not "will fall". The stocks are today's large companies, which flatters the results.
 - These are simple trend rules, not predictions or investment advice. With 30+ stocks checked, some will have a good record by luck.
 - For trades you place yourself the app does not set a stop or target: sell by hand, or place a limit sell.
 

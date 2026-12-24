@@ -64,13 +64,15 @@ export async function company(symbol) {
   let data = null;
   try {
     const body = await get(`/ws/fundamentals-timeseries/v1/finance/timeseries/${encodeURIComponent(symbol)}`
-      + `?type=annualTotalRevenue,annualNetIncome,trailingPeRatio&period1=${now - 5 * 366 * 86400}&period2=${now}`);
-    const series = (type) => (body?.timeseries?.result?.find((r) => r.meta?.type?.[0] === type)?.[type] ?? [])
-      .filter(Boolean).sort((a, b) => a.asOfDate.localeCompare(b.asOfDate)).map((x) => x.reportedValue?.raw).filter(Number.isFinite);
-    const profit = series('annualNetIncome'), sales = series('annualTotalRevenue');
+      + `?type=annualOperatingRevenue,annualNetIncome,quarterlyPeRatio&period1=${now - 5 * 366 * 86400}&period2=${now}`);
+    const rows = (type) => (body?.timeseries?.result?.find((r) => r.meta?.type?.[0] === type)?.[type] ?? [])
+      .filter(Boolean).sort((a, b) => a.asOfDate.localeCompare(b.asOfDate));
+    const series = (type) => rows(type).map((x) => x.reportedValue?.raw).filter(Number.isFinite);
+    const profit = series('annualNetIncome'), sales = series('annualOperatingRevenue');
     if (profit.length) data = {
       profit: profit.at(-1), profitBefore: profit.at(-2) ?? null,
-      sales: sales.at(-1) ?? null, salesBefore: sales.at(-2) ?? null, pe: series('trailingPeRatio').at(-1) ?? null,
+      sales: sales.at(-1) ?? null, salesBefore: sales.at(-2) ?? null, pe: series('quarterlyPeRatio').at(-1) ?? null,
+      currency: rows('annualNetIncome').at(-1).currencyCode, // some companies, such as Infosys, report in USD
     };
   } catch (e) { console.error(`No company results for ${symbol}: ${e.cause?.message || e.message}`); return null; }
   firms.set(symbol, { at: Date.now(), data });

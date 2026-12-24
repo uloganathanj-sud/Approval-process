@@ -118,6 +118,17 @@ export function analyse(symbol, c, company = null) {
   };
 }
 
+// The rules' record over every stock scanned, which says more than any one stock's.
+export function overall(list) {
+  const t = { trades: 0, wins: 0, downs: 0, falls: 0 };
+  let sum = 0;
+  for (const { past } of list) if (past) {
+    for (const k in t) t[k] += past[k];
+    sum += (past.avgPct ?? 0) * past.trades;
+  }
+  return { ...t, avgPct: t.trades ? r2(sum / t.trades) : null };
+}
+
 const ORDER = ['BUY', 'UP_UNPROVEN', 'UP_WEAK', 'WAIT', 'AVOID', 'NO_HISTORY'];
 export const rank = (list) => [...list].sort((a, b) =>
   ORDER.indexOf(a.verdict) - ORDER.indexOf(b.verdict) || (b.past?.avgPct ?? -99) - (a.past?.avgPct ?? -99));
