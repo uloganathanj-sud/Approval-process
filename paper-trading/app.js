@@ -12,6 +12,7 @@ import { strongest, choose, keep, unsettled, settle, score } from './today.js';
 import { ROOTS, VIX, parseOption, isOption, expiries, chain, optionName, optionPrice } from './options.js';
 import { indicators } from './indicators.js';
 import { backtest } from './backtest.js';
+import { scores } from './scores.js';
 
 let account, store = () => {};
 const save = () => store(account);
@@ -69,7 +70,7 @@ const SCAN = ('RELIANCE TCS HDFCBANK ICICIBANK INFY SBIN BHARTIARTL ITC LT HINDU
 export async function ideas(q) {
   const all = q?.get('kind') === 'goods' ? GOODS : [...new Set([...account.watchlist, ...Object.keys(account.holdings).filter(isStock), ...SCAN])];
   const { found, errors } = await market.histories(all);
-  const list = Object.entries(found).map(([s, x]) => analyse(s, x.candles, x.company));
+  const list = Object.entries(found).map(([s, x]) => ({ ...analyse(s, x.candles, x.company), scores: scores(x.candles, x.company) }));
   return { list: rank(list), overall: overall(list), failed: Object.keys(errors), reason: Object.values(errors)[0] ?? null, total: all.length };
 }
 
@@ -85,7 +86,7 @@ async function today() {
   if (!Object.keys(day).length) throw new Error('no prices arrived');
   const now = Date.now(), top = strongest(day);
   const { found } = await market.histories(top.map((x) => x.symbol));
-  const list = choose(top, found), asOf = Math.max(...Object.values(day).map((d) => d.time));
+  const list = choose(top, found).map((x) => ({ ...x, scores: scores(found[x.symbol].candles, found[x.symbol].company) })), asOf = Math.max(...Object.values(day).map((d) => d.time));
   const live = engine.isLive({ price: 1, time: asOf }, now);
   const kept = live && keep(account, list, now);
   save();
@@ -118,6 +119,11 @@ export const routes = {
   'GET /api/state': async () => state(),
   'GET /api/ideas': ideas,
   'POST /api/today': today,
+  'GET /api/scores': async (q) => {
+    const all = [...new Set(String(q.get('symbols') ?? '').split(','))].filter((s) => isStock(s) || isIndex(s) || isCommodity(s)).slice(0, 30);
+    const { found, errors } = await market.histories(all);
+    return { found: Object.fromEntries(Object.entries(found).map(([s, x]) => [s, scores(x.candles, x.company)])), errors };
+  },
   'GET /api/search': async (q) => (q.get('q')?.trim() ? market.search(q.get('q').trim().slice(0, 50)) : []),
   'GET /api/chart': async (q) => {
     const s = q.get('symbol');

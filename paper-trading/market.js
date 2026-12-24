@@ -1,6 +1,6 @@
 // Market data for the Node server. gas/market.js offers the same functions inside Google Apps Script.
 // To use a broker feed instead, replace both with ones that return the same shapes.
-import { isCommodity, sourceOf, sourcesOf, derive, RUPEES, candlesInRupees, chartPath, candlesPath, companyPath, searchPath, sparkPath, readSpark, inTwenties, readChart, readCandles, readCompany, readSearch } from './yahoo.js';
+import { isStock, isCommodity, sourceOf, sourcesOf, derive, RUPEES, candlesInRupees, chartPath, candlesPath, companyPath, searchPath, sparkPath, readSpark, inTwenties, readChart, readCandles, readCompany, readSearch } from './yahoo.js';
 const BASE = process.env.YAHOO_BASE || 'https://query1.finance.yahoo.com';
 
 async function get(path) {
@@ -61,7 +61,7 @@ export async function histories(symbols) {
   const todo = [...symbols], found = {}, errors = {};
   await Promise.all(Array.from({ length: 4 }, async () => {
     for (let s; (s = todo.shift());) {
-      try { const [c, f] = await Promise.all([candles(s), isCommodity(s) ? null : company(s)]); found[s] = { candles: c, company: f }; }
+      try { const [c, f] = await Promise.all([candles(s), isStock(s) ? company(s) : null]); found[s] = { candles: c, company: f }; }
       catch (e) { errors[s] = e.cause?.message || e.message; }
     }
   }));

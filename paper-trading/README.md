@@ -38,6 +38,22 @@ Looks at NSE's Nifty 500 (`nifty500.js`) and lists up to 10 stocks that are amon
 - **Search for something better:** simple rules and a learned model used only the first 39 days, then were checked on the last 20. The simple rules made money on 42-49% of their picks there, and the rule above on 46-52% depending on the hour. Picks the model called at least 65% sure came true 59% of the time, but fell on only 5 days, 4 of them losing. It was never 80% sure of a rise by the close.
 - **Live score:** the first list between 09:45 and 14:00 each day is saved unchanged and compared with the price at about 15:15.
 
+## The three scores
+
+Under each stock the app shows three percentages: company results, price trend, and indicators. Tapping one lists the reasons. `scores.js` holds the checks: a good one counts 1, a mixed one half, a bad one 0, and the percentage is their average. Figures the source does not have are left out.
+
+**A score is not a chance of profit.** Each was measured on today's Nifty 500, buying at the next opening price and selling at +10%, -10% or after 30 trading days, less 0.25% costs:
+
+| Score | Company (July 2024 to Nov 2026) | Trend (Dec 2017 to Nov 2026) | Indicators (Dec 2017 to Nov 2026) |
+|---|---|---|---|
+| Under 40% | 46% in profit | 52% | 52% |
+| 40-59% | 48% | 53% | 53% |
+| 60-79% | 47% | 53% | 54% |
+| 80% and over | 48% | 54% | 53% |
+| Any score | 48% | 53% | 53% |
+
+The app shows the matching figure beside the reasons. Companies that have left the Nifty 500 are missing from the test, so real results may be lower.
+
 ## Options (F&O)
 
 Nifty (weekly) and Bank Nifty (monthly) calls and puts can be bought and sold on in whole lots, up to about 40 days ahead. There are no futures and no option writing, since both need margin.

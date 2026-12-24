@@ -30,7 +30,7 @@ function locked(work) {
   try { return work(app.open(load(), save)); } finally { lock.releaseLock(); }
 }
 
-const READ_ONLY = ['GET /api/ideas', 'GET /api/search', 'GET /api/chart', 'GET /api/backtest', 'GET /api/options'];
+const READ_ONLY = ['GET /api/ideas', 'GET /api/search', 'GET /api/chart', 'GET /api/backtest', 'GET /api/options', 'GET /api/scores'];
 
 export function doGet() {
   return HtmlService.createHtmlOutputFromFile('Index').setTitle('Paper Trading').addMetaTag('viewport', 'width=device-width, initial-scale=1');

@@ -180,7 +180,7 @@ var App = (() => {
   var searchPath = (q) => `/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=15&newsCount=0`;
   function companyPath(symbol) {
     const now = Math.floor(Date.now() / 1e3);
-    return `/ws/fundamentals-timeseries/v1/finance/timeseries/${encodeURIComponent(symbol)}?type=annualOperatingRevenue,annualNetIncome,quarterlyPeRatio&period1=${now - 5 * 366 * 86400}&period2=${now}`;
+    return `/ws/fundamentals-timeseries/v1/finance/timeseries/${encodeURIComponent(symbol)}?type=annualOperatingRevenue,annualNetIncome,annualOperatingIncome,annualStockholdersEquity,annualTotalDebt,annualOperatingCashFlow,quarterlyNetIncome,quarterlyPeRatio&period1=${now - 5 * 366 * 86400}&period2=${now}`;
   }
   function readChart(body, symbol, range2) {
     var _a, _b, _c, _d, _e, _f, _g, _h;
@@ -207,7 +207,7 @@ var App = (() => {
     return data;
   }
   function readCompany(body) {
-    var _a, _b, _c, _d;
+    var _a, _b, _c, _d, _e, _f, _g, _h;
     const rows = (type) => {
       var _a2, _b2, _c2, _d2;
       return ((_d2 = (_c2 = (_b2 = (_a2 = body == null ? void 0 : body.timeseries) == null ? void 0 : _a2.result) == null ? void 0 : _b2.find((r) => {
@@ -220,12 +220,24 @@ var App = (() => {
       return (_a2 = x.reportedValue) == null ? void 0 : _a2.raw;
     }).filter(Number.isFinite);
     const profit = series("annualNetIncome"), sales = series("annualOperatingRevenue");
+    const quarters = rows("quarterlyNetIncome"), q = quarters.at(-1), old = q && quarters.find((x) => x.asOfDate.slice(5) === q.asOfDate.slice(5) && Number(x.asOfDate.slice(0, 4)) === Number(q.asOfDate.slice(0, 4)) - 1);
+    const same = (type) => {
+      var _a2, _b2, _c2;
+      return (_c2 = (_b2 = (_a2 = rows(type).find((x) => x.asOfDate === rows("annualNetIncome").at(-1).asOfDate)) == null ? void 0 : _a2.reportedValue) == null ? void 0 : _b2.raw) != null ? _c2 : null;
+    };
     return profit.length ? {
+      equity: same("annualStockholdersEquity"),
+      debt: same("annualTotalDebt"),
+      cash: same("annualOperatingCashFlow"),
+      lender: !rows("annualOperatingIncome").length,
+      // banks and lenders report none, and borrowing is their business
+      quarter: old ? (_b = (_a = q.reportedValue) == null ? void 0 : _a.raw) != null ? _b : null : null,
+      quarterBefore: (_d = (_c = old == null ? void 0 : old.reportedValue) == null ? void 0 : _c.raw) != null ? _d : null,
       profit: profit.at(-1),
-      profitBefore: (_a = profit.at(-2)) != null ? _a : null,
-      sales: (_b = sales.at(-1)) != null ? _b : null,
-      salesBefore: (_c = sales.at(-2)) != null ? _c : null,
-      pe: (_d = series("quarterlyPeRatio").at(-1)) != null ? _d : null,
+      profitBefore: (_e = profit.at(-2)) != null ? _e : null,
+      sales: (_f = sales.at(-1)) != null ? _f : null,
+      salesBefore: (_g = sales.at(-2)) != null ? _g : null,
+      pe: (_h = series("quarterlyPeRatio").at(-1)) != null ? _h : null,
       currency: rows("annualNetIncome").at(-1).currencyCode
       // some companies, such as Infosys, report in USD
     } : null;
@@ -300,13 +312,13 @@ var App = (() => {
   }
   function histories(symbols) {
     const all = [...symbols], found = {}, errors = {}, firms = {}, fresh = {};
-    const cache = CacheService.getScriptCache(), hits = cache.getAll(all.map((s) => `f|${s}`));
-    const need = all.filter((s) => !hits[`f|${s}`] && !isCommodity(s));
-    for (const s of all) if (hits[`f|${s}`]) firms[s] = JSON.parse(hits[`f|${s}`]);
+    const cache = CacheService.getScriptCache(), hits = cache.getAll(all.map((s) => `g|${s}`));
+    const need = all.filter((s) => !hits[`g|${s}`] && isStock(s));
+    for (const s of all) if (hits[`g|${s}`]) firms[s] = JSON.parse(hits[`g|${s}`]);
     getAll(need.map(companyPath)).forEach((r, i) => {
       if (r.error) return;
       firms[need[i]] = readCompany(r.body);
-      fresh[`f|${need[i]}`] = JSON.stringify(firms[need[i]]);
+      fresh[`g|${need[i]}`] = JSON.stringify(firms[need[i]]);
     });
     if (Object.keys(fresh).length) cache.putAll(fresh, 21600);
     const paths = all.map((s) => candlesPath(sourceOf(s)));
@@ -822,10 +834,10 @@ var App = (() => {
     o.auto = true;
     Object.assign(t, { orderId: o.id, status: "WAITING", createdAt: now });
   }
-  function answer(a, id, yes, q, now) {
+  function answer(a, id, yes2, q, now) {
     const t = a.auto.trades.find((x) => x.id === id);
     if ((t == null ? void 0 : t.status) !== "ASK") throw new OrderError("That suggestion is no longer open.");
-    if (!yes) return close(t, "DECLINED", now);
+    if (!yes2) return close(t, "DECLINED", now);
     if (q.price <= t.stop) throw new OrderError("The price has already fallen below the stop, so this idea no longer holds.");
     buy(a, t, q, now);
     return t;
@@ -1094,6 +1106,77 @@ ZYDUSWELL ECLERX
     };
   }
 
+  // scores.js
+  var GOOD = 1;
+  var MIXED = 0.5;
+  var BAD = 0;
+  var yes = (x) => x ? GOOD : BAD;
+  var r27 = (n) => Math.round(n * 100) / 100;
+  function total(checks) {
+    const items = checks.filter((x) => x[1] != null).map(([k, v, ...n]) => [k, v, ...n.map((x) => typeof x === "number" ? r27(x) : x)]);
+    return items.length < 4 ? null : { pct: Math.round(items.reduce((a, x) => a + x[1], 0) / items.length * 100), items };
+  }
+  function companyScore(f) {
+    if (!f) return null;
+    const grew = (a, b) => a == null || !(b > 0) ? null : (a / b - 1) * 100;
+    const profit = grew(f.profit, f.profitBefore), sales = grew(f.sales, f.salesBefore), quarter = grew(f.quarter, f.quarterBefore);
+    const roe = f.equity > 0 ? f.profit / f.equity * 100 : null, debt = !f.lender && f.equity > 0 && f.debt != null ? f.debt / f.equity : null;
+    return total([
+      ["profit", yes(f.profit > 0), f.profit / 1e7],
+      ["profitUp", profit == null ? null : yes(profit > 0), profit],
+      ["salesUp", sales == null ? null : yes(sales > 0), sales],
+      ["quarterUp", quarter == null ? null : yes(quarter > 0), quarter],
+      ["roe", roe == null ? null : roe >= 15 ? GOOD : roe >= 8 ? MIXED : BAD, roe],
+      ["debt", debt == null ? null : debt <= 0.5 ? GOOD : debt <= 1 ? MIXED : BAD, debt],
+      ["cash", f.lender || f.cash == null || !(f.profit > 0) ? null : f.cash >= f.profit ? GOOD : f.cash > 0 ? MIXED : BAD, f.cash / f.profit * 100],
+      ["pe", f.pe == null ? null : f.pe > 0 && f.pe <= 25 ? GOOD : f.pe > 0 && f.pe <= 50 ? MIXED : BAD, f.pe]
+    ]);
+  }
+  function prepare(c) {
+    const p = c.map((d) => [d.t, d.o, d.h, d.l, d.c, 0]), x = c.map((d) => d.c);
+    return { c, x, s20: sma(x, 20), s50: sma(x, 50), s200: sma(x, 200), e9: ema(x, 9), e21: ema(x, 21), rsi: rsi(x), bb: bollinger(x), macd: macd(x), st: supertrend(p), k: stochastic(p), adx: adx(p) };
+  }
+  function trendScore(p, i) {
+    const { c, x, s50, s200 } = p, away = (a, b) => (a / b - 1) * 100;
+    const low = (from, to) => Math.min(...c.slice(from, to).map((d) => d.l));
+    const top = i >= 200 ? Math.max(...c.slice(Math.max(0, i - 249), i + 1).map((d) => d.h)) : null, off = top && away(x[i], top);
+    const lows = i >= 39 ? [low(i - 19, i + 1), low(i - 39, i - 19)] : null, pattern = patternAt(c, i);
+    return total([
+      ["over50", s50[i] == null ? null : yes(x[i] > s50[i]), s50[i] && away(x[i], s50[i])],
+      ["over200", s200[i] == null ? null : yes(x[i] > s200[i]), s200[i] && away(x[i], s200[i])],
+      ["cross", s200[i] == null ? null : yes(s50[i] > s200[i])],
+      ["month", i < 20 ? null : yes(x[i] > x[i - 20]), i >= 20 && away(x[i], x[i - 20])],
+      ["half", i < 120 ? null : yes(x[i] > x[i - 120]), i >= 120 && away(x[i], x[i - 120])],
+      ["high", off == null ? null : off >= -10 ? GOOD : off >= -25 ? MIXED : BAD, off],
+      ["lows", lows && yes(lows[0] > lows[1]), ...lows != null ? lows : []],
+      ["candle", pattern && yes(pattern === "BULLISH_ENGULFING" || pattern === "HAMMER"), pattern]
+    ]);
+  }
+  function indicatorScore(p, i) {
+    const { x, s20, e9, e21 } = p, r = p.rsi[i], [line, signal] = p.macd, [k, d] = p.k, [a, plus, minus] = p.adx, [top] = p.bb;
+    return total([
+      ["rsi", r == null ? null : r > 70 ? MIXED : r >= 50 ? GOOD : r >= 40 ? MIXED : BAD, r],
+      ["macd", signal[i] == null ? null : yes(line[i] > signal[i]), line[i], signal[i]],
+      ["ema", e21[i] == null ? null : yes(e9[i] > e21[i]), e9[i], e21[i]],
+      ["supertrend", p.st[1][i] == null ? null : yes(p.st[1][i] > 0), p.st[0][i]],
+      ["bollinger", s20[i] == null ? null : x[i] > top[i] ? MIXED : yes(x[i] > s20[i]), s20[i], top[i]],
+      ["stochastic", d[i] == null ? null : k[i] > 80 ? MIXED : yes(k[i] > d[i]), k[i], d[i]],
+      ["adx", a[i] == null ? null : a[i] < 20 ? MIXED : yes(plus[i] > minus[i]), a[i], plus[i], minus[i]]
+    ]);
+  }
+  var level = (pct) => pct >= 80 ? 3 : pct >= 60 ? 2 : pct >= 40 ? 1 : 0;
+  var RECORD = {
+    company: [[2264, 46, -0.73], [7655, 48, -0.27], [16169, 47, -0.43], [26920, 48, -0.41], [53008, 48, -0.41]],
+    trend: [[60827, 52, 0.3], [30386, 53, 0.48], [28476, 53, 0.49], [54936, 54, 0.76], [174625, 53, 0.51]],
+    indicators: [[65352, 52, 0.35], [25324, 53, 0.61], [38925, 54, 0.67], [45024, 53, 0.53], [174625, 53, 0.51]]
+  };
+  function scores(candles2, company) {
+    var _a, _b;
+    const c = candles2.slice(-450), i = c.length - 1, p = c.length > 60 ? prepare(c) : null;
+    const with_ = (key, s) => s && { ...s, past: RECORD[key][level(s.pct)], any: RECORD[key][4] };
+    return { asOf: (_b = (_a = c[i]) == null ? void 0 : _a.t) != null ? _b : null, company: with_("company", companyScore(company)), trend: p && with_("trend", trendScore(p, i)), indicators: p && with_("indicators", indicatorScore(p, i)) };
+  }
+
   // app.js
   var account;
   var store = () => {
@@ -1164,7 +1247,7 @@ ZYDUSWELL ECLERX
     var _a;
     const all = (q == null ? void 0 : q.get("kind")) === "goods" ? GOODS : [.../* @__PURE__ */ new Set([...account.watchlist, ...Object.keys(account.holdings).filter(isStock), ...SCAN])];
     const { found, errors } = histories(all);
-    const list = Object.entries(found).map(([s, x]) => analyse(s, x.candles, x.company));
+    const list = Object.entries(found).map(([s, x]) => ({ ...analyse(s, x.candles, x.company), scores: scores(x.candles, x.company) }));
     return { list: rank(list), overall: overall(list), failed: Object.keys(errors), reason: (_a = Object.values(errors)[0]) != null ? _a : null, total: all.length };
   }
   function today() {
@@ -1180,7 +1263,7 @@ ZYDUSWELL ECLERX
     if (!Object.keys(day3).length) throw new Error("no prices arrived");
     const now = Date.now(), top = strongest(day3);
     const { found } = histories(top.map((x) => x.symbol));
-    const list = choose(top, found), asOf = Math.max(...Object.values(day3).map((d) => d.time));
+    const list = choose(top, found).map((x) => ({ ...x, scores: scores(found[x.symbol].candles, found[x.symbol].company) })), asOf = Math.max(...Object.values(day3).map((d) => d.time));
     const live = isLive({ price: 1, time: asOf }, now);
     const kept = live && keep(account, list, now);
     save();
@@ -1214,6 +1297,12 @@ ZYDUSWELL ECLERX
     "GET /api/state": () => state(),
     "GET /api/ideas": ideas,
     "POST /api/today": today,
+    "GET /api/scores": (q) => {
+      var _a;
+      const all = [...new Set(String((_a = q.get("symbols")) != null ? _a : "").split(","))].filter((s) => isStock(s) || isIndex(s) || isCommodity(s)).slice(0, 30);
+      const { found, errors } = histories(all);
+      return { found: Object.fromEntries(Object.entries(found).map(([s, x]) => [s, scores(x.candles, x.company)])), errors };
+    },
     "GET /api/search": (q) => {
       var _a;
       return ((_a = q.get("q")) == null ? void 0 : _a.trim()) ? search(q.get("q").trim().slice(0, 50)) : [];
@@ -1355,7 +1444,7 @@ ZYDUSWELL ECLERX
       lock.releaseLock();
     }
   }
-  var READ_ONLY = ["GET /api/ideas", "GET /api/search", "GET /api/chart", "GET /api/backtest", "GET /api/options"];
+  var READ_ONLY = ["GET /api/ideas", "GET /api/search", "GET /api/chart", "GET /api/backtest", "GET /api/options", "GET /api/scores"];
   function doGet() {
     return HtmlService.createHtmlOutputFromFile("Index").setTitle("Paper Trading").addMetaTag("viewport", "width=device-width, initial-scale=1");
   }

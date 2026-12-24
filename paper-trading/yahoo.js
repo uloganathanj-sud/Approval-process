@@ -66,7 +66,7 @@ export const searchPath = (q) => `/v1/finance/search?q=${encodeURIComponent(q)}&
 export function companyPath(symbol) {
   const now = Math.floor(Date.now() / 1000);
   return `/ws/fundamentals-timeseries/v1/finance/timeseries/${encodeURIComponent(symbol)}`
-    + `?type=annualOperatingRevenue,annualNetIncome,quarterlyPeRatio&period1=${now - 5 * 366 * 86400}&period2=${now}`;
+    + `?type=annualOperatingRevenue,annualNetIncome,annualOperatingIncome,annualStockholdersEquity,annualTotalDebt,annualOperatingCashFlow,quarterlyNetIncome,quarterlyPeRatio&period1=${now - 5 * 366 * 86400}&period2=${now}`;
 }
 
 export function readChart(body, symbol, range) {
@@ -99,7 +99,14 @@ export function readCompany(body) {
     .filter(Boolean).sort((a, b) => a.asOfDate.localeCompare(b.asOfDate));
   const series = (type) => rows(type).map((x) => x.reportedValue?.raw).filter(Number.isFinite);
   const profit = series('annualNetIncome'), sales = series('annualOperatingRevenue');
+  // The latest quarter against the same one a year earlier, when both are there.
+  const quarters = rows('quarterlyNetIncome'), q = quarters.at(-1), old = q && quarters.find((x) => x.asOfDate.slice(5) === q.asOfDate.slice(5) && Number(x.asOfDate.slice(0, 4)) === Number(q.asOfDate.slice(0, 4)) - 1);
+  // Balance-sheet figures count only when they are from the same year-end as the profit.
+  const same = (type) => rows(type).find((x) => x.asOfDate === rows('annualNetIncome').at(-1).asOfDate)?.reportedValue?.raw ?? null;
   return profit.length ? {
+    equity: same('annualStockholdersEquity'), debt: same('annualTotalDebt'), cash: same('annualOperatingCashFlow'),
+    lender: !rows('annualOperatingIncome').length, // banks and lenders report none, and borrowing is their business
+    quarter: old ? q.reportedValue?.raw ?? null : null, quarterBefore: old?.reportedValue?.raw ?? null,
     profit: profit.at(-1), profitBefore: profit.at(-2) ?? null,
     sales: sales.at(-1) ?? null, salesBefore: sales.at(-2) ?? null, pe: series('quarterlyPeRatio').at(-1) ?? null,
     currency: rows('annualNetIncome').at(-1).currencyCode, // some companies, such as Infosys, report in USD

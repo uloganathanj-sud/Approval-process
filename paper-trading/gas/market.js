@@ -1,6 +1,6 @@
 // Market data inside Google Apps Script. Same functions as ../market.js, without promises.
 /* global UrlFetchApp, CacheService */
-import { isCommodity, sourceOf, sourcesOf, derive, RUPEES, candlesInRupees, chartPath, candlesPath, companyPath, searchPath, sparkPath, readSpark, inTwenties, readChart, readCandles, readCompany, readSearch } from '../yahoo.js';
+import { isStock, isCommodity, sourceOf, sourcesOf, derive, RUPEES, candlesInRupees, chartPath, candlesPath, companyPath, searchPath, sparkPath, readSpark, inTwenties, readChart, readCandles, readCompany, readSearch } from '../yahoo.js';
 const BASE = 'https://query1.finance.yahoo.com';
 
 // Fetches many paths together. Each answer is { body } or { error }.
@@ -63,13 +63,13 @@ export function day(symbols) {
 
 export function histories(symbols) {
   const all = [...symbols], found = {}, errors = {}, firms = {}, fresh = {};
-  const cache = CacheService.getScriptCache(), hits = cache.getAll(all.map((s) => `f|${s}`));
-  const need = all.filter((s) => !hits[`f|${s}`] && !isCommodity(s));
-  for (const s of all) if (hits[`f|${s}`]) firms[s] = JSON.parse(hits[`f|${s}`]);
+  const cache = CacheService.getScriptCache(), hits = cache.getAll(all.map((s) => `g|${s}`));
+  const need = all.filter((s) => !hits[`g|${s}`] && isStock(s));
+  for (const s of all) if (hits[`g|${s}`]) firms[s] = JSON.parse(hits[`g|${s}`]);
   getAll(need.map(companyPath)).forEach((r, i) => {
     if (r.error) return;
     firms[need[i]] = readCompany(r.body);
-    fresh[`f|${need[i]}`] = JSON.stringify(firms[need[i]]);
+    fresh[`g|${need[i]}`] = JSON.stringify(firms[need[i]]);
   });
   if (Object.keys(fresh).length) cache.putAll(fresh, 21600);
   const paths = all.map((s) => candlesPath(sourceOf(s)));
