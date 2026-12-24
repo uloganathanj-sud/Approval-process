@@ -1,6 +1,7 @@
 // Stop loss, target, trailing stop, price alerts and the daily loss limit.
-import { placeOrder, cancelOrder, isLive, istDate, OrderError } from './engine.js';
+import { placeOrder, cancelOrder, isLive, istDate, show, OrderError } from './engine.js';
 const r2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+const fine = (n) => (n < 10 ? Math.round(n * 1e4) / 1e4 : r2(n)); // copper and gas move in fractions of a cent
 
 // Quiet events are shown in the app but not emailed.
 export function event(a, text, now, quiet = false) {
@@ -9,15 +10,15 @@ export function event(a, text, now, quiet = false) {
 }
 
 // Checks { stop, target, step, move } against a price. Returns null when nothing is set.
-export function readExit(x, price) {
+export function readExit(x, price, symbol) {
   const get = (k, name) => {
     if (x?.[k] == null) return null;
     if (!Number.isFinite(x[k]) || x[k] <= 0) throw new OrderError(`${name} must be above zero.`);
     return x[k];
   };
   const e = { stop: get('stop', 'Stop loss'), target: get('target', 'Target'), step: get('step', 'Trailing step'), move: get('move', 'Trailing move') };
-  if (e.stop != null && e.stop >= price) throw new OrderError(`The stop loss must be below ₹${price.toFixed(2)}.`);
-  if (e.target != null && e.target <= price) throw new OrderError(`The target must be above ₹${price.toFixed(2)}.`);
+  if (e.stop != null && e.stop >= price) throw new OrderError(`The stop loss must be below ${show(symbol, price)}.`);
+  if (e.target != null && e.target <= price) throw new OrderError(`The target must be above ${show(symbol, price)}.`);
   if ((e.step == null) !== (e.move == null)) throw new OrderError('Fill in both trailing amounts.');
   if (e.step != null && e.stop == null) throw new OrderError('A trailing stop needs a starting stop loss.');
   return e.stop == null && e.target == null ? null : e;
@@ -32,7 +33,7 @@ export function ratchet(g, price) {
   g.high = Math.max(g.high, price);
   if (g.step == null) return false;
   const n = Math.floor((g.high - g.base) / g.step + 1e-9);
-  const stop = n > 0 ? r2(Math.min(g.start + n * g.move, g.base + (n - 1) * g.step)) : g.stop;
+  const stop = n > 0 ? fine(Math.min(g.start + n * g.move, g.base + (n - 1) * g.step)) : g.stop;
   if (stop <= g.stop) return false;
   g.stop = stop;
   return true;
@@ -43,7 +44,7 @@ const autoHas = (a, s) => a.auto?.trades.some((t) => t.symbol === s && t.status 
 export function setExit(a, symbol, x, price) {
   if (!a.holdings[symbol]) throw new OrderError('You do not hold this stock.');
   if (autoHas(a, symbol)) throw new OrderError('Auto trading already manages the stop and target for this stock.');
-  const e = readExit(x, price), old = a.guards[symbol];
+  const e = readExit(x, price, symbol), old = a.guards[symbol];
   if (!e) { delete a.guards[symbol]; return; }
   // Changing only the target keeps the trail where it is.
   if (old && old.stop === e.stop && old.step === e.step && old.move === e.move) old.target = e.target;
@@ -72,7 +73,7 @@ export function runGuards(a, quotes, now) {
       : g.target != null && q.price >= g.target ? 'TARGET' : null;
     if (!reason) {
       const high = g.high;
-      if (ratchet(g, q.price)) event(a, `${symbol}: stop loss raised to ₹${g.stop.toFixed(2)}`, now, true);
+      if (ratchet(g, q.price)) event(a, `${symbol}: stop loss raised to ${show(symbol, g.stop)}`, now, true);
       changed ||= g.high !== high;
       continue;
     }
@@ -81,7 +82,7 @@ export function runGuards(a, quotes, now) {
     const o = placeOrder(a, { symbol, side: 'SELL', type: 'MARKET', qty: held }, q, now);
     o.reason = reason;
     delete a.guards[symbol];
-    event(a, `${symbol}: ${reason === 'TARGET' ? 'target' : 'stop loss'} reached, sold ${held} at ₹${o.price.toFixed(2)} (${o.pnl >= 0 ? 'profit' : 'loss'} ₹${Math.abs(o.pnl).toFixed(2)})`, now);
+    event(a, `${symbol}: ${reason === 'TARGET' ? 'target' : 'stop loss'} reached, sold ${held} at ${show(symbol, o.price)} (${o.pnl >= 0 ? 'profit' : 'loss'} ₹${Math.abs(o.pnl).toFixed(2)})`, now);
     changed = true;
   }
   return changed;
@@ -100,7 +101,7 @@ export function runAlerts(a, quotes, now) {
     const q = quotes[x.symbol];
     if (x.hitAt || !q || (x.dir === 'ABOVE' ? q.price < x.price : q.price > x.price)) continue;
     x.hitAt = now;
-    event(a, `${x.symbol} is ${x.dir === 'ABOVE' ? 'above' : 'below'} ₹${x.price.toFixed(2)}, now ₹${q.price.toFixed(2)}`, now);
+    event(a, `${x.symbol} is ${x.dir === 'ABOVE' ? 'above' : 'below'} ${show(x.symbol, x.price)}, now ${show(x.symbol, q.price)}`, now);
     changed = true;
   }
   return changed;
@@ -115,7 +116,7 @@ export function startDay(a, quotes, now) {
     if (!quotes[s]) return false;
     // Commodities open first: a share that has not traded today is still at its previous close.
     const q = quotes[s];
-    start += h.qty * (istDate(q.time ?? now) === date ? q.prev ?? q.price : q.price);
+    start += h.qty * (istDate(q.time ?? now) === date ? q.prev ?? q.price : q.price) * (q.k ?? 1);
   }
   a.day = { date, start: r2(start), halted: false };
   return true;

@@ -1,6 +1,6 @@
 // Market data inside Google Apps Script. Same functions as ../market.js, without promises.
 /* global UrlFetchApp, CacheService */
-import { isStock, isCommodity, sourceOf, sourcesOf, derive, RUPEES, candlesInRupees, chartPath, candlesPath, companyPath, searchPath, sparkPath, readSpark, inTwenties, readChart, readCandles, readCompany, readSearch } from '../yahoo.js';
+import { isStock, isCommodity, sourceOf, sourcesOf, derive, chartPath, candlesPath, companyPath, searchPath, sparkPath, readSpark, inTwenties, readChart, readCandles, readCompany, readSearch } from '../yahoo.js';
 const BASE = 'https://query1.finance.yahoo.com';
 
 // Fetches many paths together. Each answer is { body } or { error }.
@@ -25,8 +25,7 @@ function get(path) {
 const rawChart = (symbol, range) => readChart(get(chartPath(symbol, range)), symbol, range);
 const rawCandles = (symbol) => readCandles(get(candlesPath(symbol)), symbol);
 export const chart = (symbol, range = '1d') => derive(symbol, sourcesOf(symbol).map((s) => rawChart(s, range)));
-export const candles = (symbol) => (isCommodity(symbol)
-  ? candlesInRupees(rawCandles(sourceOf(symbol)), rawCandles(RUPEES), symbol) : rawCandles(symbol));
+export const candles = (symbol) => rawCandles(sourceOf(symbol));
 export const search = (q) => readSearch(get(searchPath(q)));
 
 export function quotes(symbols) {
@@ -75,15 +74,13 @@ export function histories(symbols, recent = false) {
   });
   if (Object.keys(fresh).length) cache.putAll(fresh, 21600);
   const paths = all.map((s) => candlesPath(sourceOf(s), recent ? '2y' : '5y'));
-  if (all.some(isCommodity)) paths.push(candlesPath(RUPEES));
-  const got = getAll(paths), fx = got[all.length];
+  const got = getAll(paths);
   all.forEach((s, i) => {
     const r = got[i];
     try {
       if (r.error) throw new Error(r.error);
-      if (isCommodity(s) && fx.error) throw new Error(fx.error);
-      const c = readCandles(r.body, sourceOf(s), recent && !isCommodity(s));
-      found[s] = { candles: isCommodity(s) ? candlesInRupees(c, readCandles(fx.body, RUPEES), s) : c, company: firms[s] ?? null };
+      const c = readCandles(r.body, sourceOf(s), recent);
+      found[s] = { candles: c, company: firms[s] ?? null };
     } catch (e) { errors[s] = e.message; }
   });
   return { found, errors };

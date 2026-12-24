@@ -17,6 +17,21 @@ export const istDate = (t) => new Date(t + 5.5 * 3600e3).toISOString().slice(0, 
 // Commodities (symbols ending .MC) trade 09:00-23:30, shares 09:15-15:30, both Monday to Friday.
 const isMcx = (symbol) => typeof symbol === 'string' && symbol.endsWith('.MC');
 
+// Commodity prices are in dollars, and quote.k turns them into rupees; everything else is in rupees already.
+export const show = (symbol, n) => (isMcx(symbol) ? `$${n.toFixed(n < 10 ? 4 : 2)}` : `₹${n.toFixed(2)}`);
+
+// Accounts from before commodities were shown in dollars: turns what is still waiting for a price, once.
+export function toDollars(a, symbol, k) {
+  if (!isMcx(symbol) || !k || (a.inDollars ??= []).includes(symbol)) return false;
+  const turn = (o, keys) => { for (const x of keys) if (o?.[x] != null) o[x] = Math.round((o[x] / k) * 1e4) / 1e4; };
+  const exit = ['stop', 'target', 'step', 'move', 'start', 'base', 'high'];
+  for (const o of pending(a)) if (o.symbol === symbol) { turn(o, ['limit']); turn(o.exit, exit); o.k = k; }
+  turn(a.guards[symbol], exit);
+  for (const x of a.alerts) if (x.symbol === symbol) turn(x, ['price']);
+  a.inDollars.push(symbol);
+  return true;
+}
+
 // Approximate charges: NSE equity delivery with a zero-brokerage broker, or MCX futures at up to ₹20 an order.
 export function charges(side, value, symbol) {
   if (isMcx(symbol)) {
@@ -37,7 +52,7 @@ export function charges(side, value, symbol) {
 const buyCost = (qty, price, symbol) => r2(qty * price + charges('BUY', qty * price, symbol));
 const pending = (a) => a.orders.filter((o) => o.status === 'PENDING');
 export const reservedCash = (a) =>
-  r2(pending(a).filter((o) => o.side === 'BUY').reduce((s, o) => s + buyCost(o.qty, o.limit, o.symbol), 0));
+  r2(pending(a).filter((o) => o.side === 'BUY').reduce((s, o) => s + buyCost(o.qty, o.limit * (o.k ?? 1), o.symbol), 0));
 export const reservedQty = (a, symbol) =>
   pending(a).filter((o) => o.side === 'SELL' && o.symbol === symbol).reduce((s, o) => s + o.qty, 0);
 
@@ -50,12 +65,14 @@ export function isLive(quote, now) {
   return weekday && (isMcx(quote.symbol) ? mins >= 540 && mins < 1410 : mins >= 555 && mins < 930) && now - quote.time < 20 * 60e3;
 }
 
-function fill(a, order, price, now) {
-  const value = r2(order.qty * price);
+function fill(a, order, price, now, k = 1) {
+  const value = r2(order.qty * price * k);
   const fee = charges(order.side, value, order.symbol);
   if (order.side === 'BUY') {
     const h = a.holdings[order.symbol] ?? { qty: 0, cost: 0 };
     a.holdings[order.symbol] = { qty: h.qty + order.qty, cost: r2(h.cost + value + fee) };
+    // What was paid in dollars, unless part of it was bought before dollars were kept.
+    if (isMcx(order.symbol) && (!h.qty || h.usd)) a.holdings[order.symbol].usd = (h.usd ?? 0) + order.qty * price;
     a.cash = r2(a.cash - value - fee);
   } else {
     const h = a.holdings[order.symbol];
@@ -64,9 +81,9 @@ function fill(a, order, price, now) {
     a.realized = r2(a.realized + order.pnl);
     a.cash = r2(a.cash + value - fee);
     if (order.qty === h.qty) delete a.holdings[order.symbol];
-    else a.holdings[order.symbol] = { qty: h.qty - order.qty, cost: r2(h.cost - cost) };
+    else a.holdings[order.symbol] = { qty: h.qty - order.qty, cost: r2(h.cost - cost), ...(h.usd && { usd: h.usd * (1 - order.qty / h.qty) }) };
   }
-  Object.assign(order, { status: 'FILLED', price, fee, filledAt: now });
+  Object.assign(order, { status: 'FILLED', price, fee, filledAt: now, ...(k !== 1 && { k }) });
 }
 
 const crosses = (o, price) => (o.side === 'BUY' ? price <= o.limit : price >= o.limit);
@@ -81,16 +98,16 @@ export function placeOrder(a, { symbol, side, type, qty, limit }, quote, now) {
 
   if (side === 'BUY') {
     if (a.day?.halted && a.day.date === istDate(now)) throw new OrderError('Daily loss limit reached: no more buying today. You can still sell.');
-    const need = buyCost(qty, type === 'LIMIT' ? limit : quote.price, symbol);
+    const need = buyCost(qty, (type === 'LIMIT' ? limit : quote.price) * (quote.k ?? 1), symbol);
     const free = r2(a.cash - reservedCash(a));
     if (need > free) throw new OrderError(`Not enough cash: this needs ₹${need.toFixed(2)} and ₹${free.toFixed(2)} is free.`);
   } else {
     const free = (a.holdings[symbol]?.qty ?? 0) - reservedQty(a, symbol);
     if (qty > free) throw new OrderError(`You have ${free} free to sell. Short selling is not supported.`);
   }
-  const order = { id: a.nextId++, symbol, side, type, qty, limit: type === 'LIMIT' ? limit : null, status: 'PENDING', createdAt: now };
+  const order = { id: a.nextId++, symbol, side, type, qty, limit: type === 'LIMIT' ? limit : null, status: 'PENDING', createdAt: now, ...(quote.k && { k: quote.k }) };
   a.orders.unshift(order);
-  if (type === 'MARKET' || (live && crosses(order, quote.price))) fill(a, order, quote.price, now);
+  if (type === 'MARKET' || (live && crosses(order, quote.price))) fill(a, order, quote.price, now, quote.k);
   return order;
 }
 
@@ -114,7 +131,7 @@ export function matchPending(a, quotes, now) {
   const done = [];
   for (const o of pending(a).reverse()) {
     const q = quotes[o.symbol];
-    if (q && isLive(q, now) && crosses(o, q.price)) { fill(a, o, q.price, now); done.push(o); }
+    if (q && isLive(q, now) && crosses(o, q.price)) { fill(a, o, q.price, now, q.k); done.push(o); }
   }
   return done;
 }
@@ -138,9 +155,9 @@ export function summary(a, quotes) {
   let value = 0, cost = 0, complete = true;
   const holdings = Object.entries(a.holdings).map(([symbol, h]) => {
     const q = quotes[symbol];
-    const now = q ? r2(h.qty * q.price) : null;
+    const now = q ? r2(h.qty * q.price * (q.k ?? 1)) : null;
     if (q) { value += now; cost += h.cost; } else complete = false;
-    return { symbol, qty: h.qty, avg: r2(h.cost / h.qty), cost: h.cost, price: q?.price ?? null, value: now, pnl: q ? r2(now - h.cost) : null };
+    return { symbol, qty: h.qty, avg: r2(h.cost / h.qty), ...(h.usd && { avgUsd: h.usd / h.qty }), cost: h.cost, price: q?.price ?? null, value: now, pnl: q ? r2(now - h.cost) : null };
   });
   // Without a price for every holding a total would be wrong, so none is given.
   return {

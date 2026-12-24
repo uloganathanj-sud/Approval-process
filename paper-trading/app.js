@@ -47,6 +47,7 @@ export async function state(all = true) {
     ...account.alerts.filter((x) => !x.hitAt).map((x) => x.symbol)]);
   const now = Date.now();
   const changed = [
+    ...Object.values(quotes).map((q) => engine.toDollars(account, q.symbol, q.k)),
     startDay(account, quotes, now), engine.matchPending(account, quotes, now).length > 0, startExits(account),
     runGuards(account, quotes, now), manage(account, quotes, now), runAlerts(account, quotes, now),
     checkDay(account, engine.summary(account, quotes).equity, now),
@@ -129,7 +130,7 @@ export const routes = {
   'GET /api/scores': async (q) => {
     const all = [...new Set(String(q.get('symbols') ?? '').split(','))].filter((s) => isStock(s) || isIndex(s) || isCommodity(s)).slice(0, 30);
     const { found, errors } = await market.live(all), now = Date.now();
-    return { found: Object.fromEntries(Object.entries(found).map(([s, x]) => [s, { ...scores(x.candles, x.company), live: moving(x.candles, now) }])), errors };
+    return { found: Object.fromEntries(Object.entries(found).map(([s, x]) => [s, { ...scores(x.candles, x.company), live: isCommodity(s) ? engine.istDate(x.candles.at(-1).t) === engine.istDate(now) : moving(x.candles, now) }])), errors };
   },
   'GET /api/search': async (q) => (q.get('q')?.trim() ? market.search(q.get('q').trim().slice(0, 50)) : []),
   'GET /api/chart': async (q) => {
@@ -177,7 +178,8 @@ export const routes = {
     if (o && b.qty % o.lot) bad(`Options trade in lots of ${o.lot}.`);
     if (o && b.side === 'BUY' && !expiries(o.root, Date.now()).includes(o.day)) bad('That expiry date is not offered.');
     const q = await market.quote(symbol);
-    const exit = b.side === 'BUY' && b.exit ? readExit(b.exit, b.type === 'LIMIT' ? b.limit : q.price) : null;
+    engine.toDollars(account, symbol, q.k);
+    const exit = b.side === 'BUY' && b.exit ? readExit(b.exit, b.type === 'LIMIT' ? b.limit : q.price, symbol) : null;
     if (exit && account.auto.trades.some((t) => t.symbol === symbol && t.status === 'HELD')) bad('Auto trading already manages the stop and target for this stock.');
     const order = engine.placeOrder(account, { ...b, symbol }, q, Date.now());
     if (exit) order.exit = exit;
@@ -199,10 +201,12 @@ export const routes = {
   },
   'POST /api/exit': async (_, b) => {
     const s = tradable(b.symbol), q = await market.quote(s);
+    engine.toDollars(account, s, q.k);
     setExit(account, s, b, q.price); save(); return {};
   },
   'POST /api/alert': async (_, b) => {
     const s = tradable(b.symbol), q = await market.quote(s);
+    engine.toDollars(account, s, q.k);
     addAlert(account, s, b.price, q); save(); return {};
   },
   'POST /api/alert-remove': async (_, b) => { account.alerts = account.alerts.filter((x) => x.id !== b.id); save(); return {}; },

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { companyScore, prepare, trendScore, indicatorScore, scores } from '../scores.js';
-import { readCompany, readCandles, bringUp, moving, dayKey, inTens, chartPath } from '../yahoo.js';
+import { readCompany, readCandles, bringUp, moving, dayKey, inTens, chartPath, readChart } from '../yahoo.js';
 
 const wave = (drift, n = 500) => Array.from({ length: n }, (_, i) => { const c = 500 * Math.exp(drift * i) * (1 + 0.02 * Math.sin(i / 4)); return { t: i * 86400e3, o: c, h: c * 1.01, l: c * 0.99, c }; });
 const firm = { profit: 20, profitBefore: 10, sales: 100, salesBefore: 80, quarter: 5, quarterBefore: 4, equity: 100, debt: 10, cash: 25, pe: 15, lender: false };
@@ -57,4 +57,10 @@ test('ten-minute candles are pairs of five, counted from the 9:15 opening', () =
   assert.deepEqual(inTens(p, '^NSEI'), [[t, 10, 21, 4, 12, 200], [t + 600e3, 12, 22, 3, 13, 100]]);
   assert.match(chartPath('TCS.NS', '1d@10m'), /range=1d&interval=5m$/); assert.match(chartPath('TCS.NS', '1mo@15m+'), /range=60d&interval=15m$/);
   assert.throws(() => chartPath('TCS.NS', '5y@1m')); assert.throws(() => chartPath('TCS.NS', '1d@7m'));
+});
+
+test('an index uses the close its percentage is based on, a stock keeps the one given', () => {
+  const body = { chart: { result: [{ meta: { regularMarketPrice: 25280.4, regularMarketTime: 1, previousClose: 25562.6, regularMarketChangePercent: -0.962 } }] } };
+  assert.ok(Math.abs(readChart(body, '^NSEI', '1d').quote.prev - 25526) < 0.1);
+  assert.equal(readChart(body, 'TCS.NS', '1d').quote.prev, 25562.6);
 });

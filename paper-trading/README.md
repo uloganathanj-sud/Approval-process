@@ -11,7 +11,7 @@ Needs Node 20 or newer; there is nothing to install. The account is saved in `da
 - **Orders:** market and limit, buy and sell, whole shares, delivery only (no short selling or intraday leverage).
 - **Limit orders** are checked about every 20 seconds while the server runs and fill at the latest price. A price touched between checks can be missed.
 - **Market hours:** orders fill 09:15-15:30 IST on weekdays, and only if the stock traded in the last 20 minutes, which also covers holidays.
-- **Commodities** (gold, silver, crude oil, natural gas, copper) trade 09:00-23:30 IST. MCX has no free feed, so these are world futures prices turned into rupees. MCX prices include import duty and differ. There are no lots, margin or expiry; the source moves to the next month's contract by itself, and the price can jump then.
+- **Commodities** (gold, silver, crude oil, natural gas, copper) trade 09:00-23:30 IST. MCX has no free feed, so these are the world futures prices (COMEX, NYMEX) as quoted, in dollars, about 10 minutes late. They are not MCX prices. Limits, stops and alerts are in dollars too; only the practice money is in rupees, so a trade is counted at the dollar rate of that moment for the unit traded (1 g gold, 100 g silver, 1 kg copper). There are no lots, margin or expiry; the source moves to the next month's contract by itself, and the price can jump then.
 - **Indices** (Nifty 50, Sensex, Bank Nifty, Nifty IT) have charts only. Funds that follow three of them can be bought.
 - **Prices** come from Yahoo Finance's unofficial endpoint. They can be delayed and the endpoint can change. For an official live feed, replace `market.js` with a broker API.
 - **Charges** approximate delivery trades with zero brokerage, and MCX futures at 0.03% or ₹20 an order, whichever is less; DP charges are left out.
@@ -67,6 +67,12 @@ Nifty (weekly) and Bank Nifty (monthly) calls and puts can be bought and sold on
 - **Prices are estimates, not NSE's.** There is no free live feed, so `options.js` works them out from the live index and India VIX. The fit used NSE closing prices from Dec 2025 to Aug 2026. On the 100 days after that, for strikes within 1.5% of the index, half the estimates were within about 13% of NSE's close with 3 to 7 days left, 8% with 8 to 40 days, and 20% in the last 2 days, where some were far off.
 - **At expiry** a held option is settled at the index's close that day, without charges. `HOLIDAYS` in `options.js` moves expiry dates and needs NSE's 2027 list.
 - **Open interest as a signal:** put-call ratio, max pain, open-interest changes and two learned models were tested on NSE's daily files. On the 96 days they had not seen, both models had the next day's Nifty direction right 49% of the time, so nothing here uses them.
+
+## Look and full-screen chart
+
+The page follows the phone's light or dark setting. The button beside the candle size opens the chart alone on the whole screen; `−`, `+` or two fingers zoom, and one finger slides a zoomed chart sideways. Under a Nifty or Bank Nifty chart are the nearest Call and Put at model prices. "Recently viewed" is kept on the phone only.
+
+For indices the source can give an older day's close as the previous one, so the change is worked out from its own percentage. An idea whose stop loss has already been passed by the current price is shown as "wait".
 
 ## Chart candles and span
 

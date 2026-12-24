@@ -2,6 +2,7 @@
 // so every result carries the record of the same rules on the same stock's past.
 export const RULES = { fillDays: 5, holdDays: 20, minTrades: 8, costPct: 0.25 };
 const r2 = (n) => Math.round(n * 100) / 100;
+const fine = (n) => (n < 10 ? Math.round(n * 1e4) / 1e4 : r2(n)); // for prices
 
 // Indicators for every day, each using only that day and earlier ones.
 export function indicators(c) {
@@ -50,7 +51,7 @@ export function leanAt(c, ind, i) {
 
 export function planAt(c, ind, i) {
   const buy = c[i].c - 0.5 * ind[i].atr;
-  return { buy: r2(buy), target: r2(buy + 3 * ind[i].atr), stop: r2(buy - 1.5 * ind[i].atr) };
+  return { buy: fine(buy), target: fine(buy + 3 * ind[i].atr), stop: fine(buy - 1.5 * ind[i].atr) };
 }
 
 // Plays one plan forward. Returns null if the buy price was never reached or history ends first.
@@ -114,7 +115,7 @@ export function analyse(symbol, c, company = null) {
     symbol, lean, past, company, long: longTerm(c), pattern: patternAt(c, i), close: c[i].c, asOf: c[i].t,
     verdict: lean === 'UP' ? (weak(company) ? 'UP_WEAK' : worked ? 'BUY' : 'UP_UNPROVEN') : lean === 'DOWN' ? 'AVOID' : 'WAIT',
     plan: lean === 'UP' ? planAt(c, ind, i) : null,
-    facts: { sma50: r2(ind[i].sma50), sma200: r2(ind[i].sma200), mom: r2(ind[i].mom), rsi: Math.round(ind[i].rsi) },
+    facts: { sma50: fine(ind[i].sma50), sma200: fine(ind[i].sma200), mom: r2(ind[i].mom), rsi: Math.round(ind[i].rsi) },
   };
 }
 

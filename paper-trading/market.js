@@ -1,6 +1,6 @@
 // Market data for the Node server. gas/market.js offers the same functions inside Google Apps Script.
 // To use a broker feed instead, replace both with ones that return the same shapes.
-import { isStock, isCommodity, sourceOf, sourcesOf, derive, RUPEES, candlesInRupees, chartPath, candlesPath, companyPath, searchPath, sparkPath, readSpark, inTwenties, readChart, readCandles, readCompany, readSearch, bringUp, dayKey } from './yahoo.js';
+import { isStock, isCommodity, sourceOf, sourcesOf, derive, chartPath, candlesPath, companyPath, searchPath, sparkPath, readSpark, inTwenties, readChart, readCandles, readCompany, readSearch, bringUp, dayKey } from './yahoo.js';
 const BASE = process.env.YAHOO_BASE || 'https://query1.finance.yahoo.com';
 
 async function get(path) {
@@ -25,11 +25,7 @@ export async function chart(symbol, range = '1d') {
   return derive(symbol, await Promise.all(sourcesOf(symbol).map((s) => rawChart(s, range))));
 }
 const rawCandles = (symbol) => remember(`${symbol}|candles`, 30 * 60e3, async () => readCandles(await get(candlesPath(symbol)), symbol));
-export async function candles(symbol) {
-  if (!isCommodity(symbol)) return rawCandles(symbol);
-  const [c, fx] = await Promise.all([rawCandles(sourceOf(symbol)), rawCandles(RUPEES)]);
-  return candlesInRupees(c, fx, symbol);
-}
+export const candles = (symbol) => rawCandles(sourceOf(symbol));
 const company = (symbol) => remember(`${symbol}|company`, 12 * 3600e3, async () => readCompany(await get(companyPath(symbol))))
   .catch((e) => { console.error(`No company results for ${symbol}: ${e.cause?.message || e.message}`); return null; });
 export const quote = async (symbol) => (await chart(symbol, '1d')).quote;
@@ -76,7 +72,7 @@ export async function live(symbols) {
   const now = Date.now(), key = dayKey(now), old = key.endsWith('closed') ? [] : symbols.filter((s) => kept.get(s)?.key === key && now - kept.get(s).at > 45e3);
   const { day: fresh } = old.length ? await day(old) : { day: {} };
   return each(symbols, 6, async (s) => {
-    if (isCommodity(s)) return candles(s);
+    if (isCommodity(s)) return remember(`${s}|live`, 60e3, async () => readCandles(await get(candlesPath(sourceOf(s), '2y')), sourceOf(s), true));
     const k = kept.get(s);
     let c;
     if (k?.key === key) {

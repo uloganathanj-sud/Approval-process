@@ -31,8 +31,8 @@ export const isStock = (s) => typeof s === 'string' && /^[A-Z0-9&-]{1,20}\.(NS|B
 export const INDICES = ['^NSEI', '^BSESN', '^NSEBANK', '^CNXIT'];
 export const isIndex = (s) => INDICES.includes(s);
 
-// MCX has no free feed. These are the world futures prices turned into rupees for the unit India uses.
-// MCX prices also carry import duty and other costs, so they differ from these.
+// MCX has no free feed, so commodities show the world futures price as it is quoted, in dollars. Practice money is in
+// rupees, so buying and selling turns dollars into rupees for the unit traded here: "times" of the quoted unit.
 export const COMMODITIES = {
   'GOLD.MC': { source: 'GC=F', times: 1 / 31.1034768, name: 'Gold, 1 g' }, // quoted per troy ounce
   'SILVER.MC': { source: 'SI=F', times: 100 / 31.1034768, name: 'Silver, 100 g' },
@@ -45,27 +45,10 @@ export const RUPEES = 'INR=X';
 export const sourceOf = (s) => (isCommodity(s) ? COMMODITIES[s].source : s);
 // The Yahoo charts a symbol is made from, and the making of it.
 export const sourcesOf = (s) => (isCommodity(s) ? [sourceOf(s), RUPEES] : isOption(s) ? [parseOption(s).index, VIX] : [s]);
-export const derive = (s, [a, b]) => (isCommodity(s) ? chartInRupees(a, b, s) : isOption(s) ? optionChart(s, a, b) : a);
+export const derive = (s, [a, b]) => (isCommodity(s) ? withRate(a, b, s) : isOption(s) ? optionChart(s, a, b) : a);
 
-// The rupee rate at each time: the last one known by then.
-function rateAt(points) {
-  let i = 0;
-  return (t) => { while (i + 1 < points.length && points[i + 1][0] <= t) i++; return points[i][1]; };
-}
-const r2 = (n) => Math.round(n * 100) / 100;
-
-export function chartInRupees(c, fx, symbol) {
-  const { times, name } = COMMODITIES[symbol], rate = rateAt(fx.points.length ? fx.points.map((p) => [p[0], p[4]]) : [[0, fx.quote.price]]);
-  const prevRate = fx.quote.prev ?? fx.quote.price;
-  return {
-    quote: { symbol, name, price: r2(c.quote.price * times * fx.quote.price), prev: c.quote.prev == null ? null : r2(c.quote.prev * times * prevRate), time: c.quote.time },
-    points: c.points.map(([t, o, h, l, close, v]) => { const k = rate(t) * times; return [t, ...[o, h, l, close].map((n) => r2(n * k)), v ?? 0]; }),
-  };
-}
-export function candlesInRupees(list, fx, symbol) {
-  const rate = rateAt(fx.map((d) => [d.t, d.c])), { times } = COMMODITIES[symbol];
-  return list.map((d) => { const k = rate(d.t) * times; return { t: d.t, o: r2(d.o * k), h: r2(d.h * k), l: r2(d.l * k), c: r2(d.c * k) }; });
-}
+// The price stays in dollars; "k" is how many rupees one dollar of it costs for one unit traded.
+export const withRate = (c, fx, symbol) => ({ ...c, quote: { ...c.quote, symbol, name: COMMODITIES[symbol].name, k: fx.quote.price * COMMODITIES[symbol].times } });
 
 // A range ending in "+" asks for its longer history.
 export function chartPath(symbol, range) {
@@ -96,7 +79,10 @@ export function readChart(body, symbol, range) {
   const m = r?.meta;
   if (!Number.isFinite(m?.regularMarketPrice) || !Number.isFinite(m?.regularMarketTime)) throw new Error(`No price for ${symbol}`);
   const k = r.indicators?.quote?.[0] ?? {}, { base, size } = readRange(range ?? '1d');
-  const prev = m.previousClose ?? (base === '1d' ? m.chartPreviousClose : null) ?? null;
+  let prev = m.previousClose ?? (base === '1d' ? m.chartPreviousClose : null) ?? null;
+  // For indices the source can name an older day's close as the previous one, while its own percentage is right.
+  const pct = m.regularMarketChangePercent, real = Number.isFinite(pct) && pct > -100 ? m.regularMarketPrice / (1 + pct / 100) : null;
+  if (symbol[0] === '^' && prev != null && real && Math.abs(prev / real - 1) > 5e-4) prev = Math.round(real * 100) / 100;
   const points = (r.timestamp ?? []).map((t, i) => [t * 1000, k.open?.[i], k.high?.[i], k.low?.[i], k.close?.[i], k.volume?.[i] ?? 0]).filter((p) => p.every(Number.isFinite));
   return {
     quote: { symbol, name: m.longName || m.shortName || symbol, price: m.regularMarketPrice, prev, time: m.regularMarketTime * 1000 },

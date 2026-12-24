@@ -35,7 +35,7 @@ public class MainActivity extends Activity {
 
     // From Android 15 the app is drawn behind the status bar, navigation bar and keyboard.
     private void keepClearOfBars() {
-        // The page has a dark bar at the top and a light menu at the bottom, so the edges behind the phone's bars match them.
+        // The page has one colour at the top and another for the menu at the bottom, so the edges behind the phone's bars match them.
         final int bottom = getColor(R.color.menu);
         final Paint top = new Paint();
         top.setColor(getColor(R.color.deck));
@@ -44,7 +44,7 @@ public class MainActivity extends Activity {
             @Override public void draw(Canvas c) { super.draw(c); c.drawRect(0, 0, c.getWidth(), frame.getPaddingTop(), top); }
         });
         boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        int light = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+        int light = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS | WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS;
         getWindow().getInsetsController().setSystemBarsAppearance(dark ? 0 : light, light);
         frame.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
             @Override public WindowInsets onApplyWindowInsets(View v, WindowInsets w) {

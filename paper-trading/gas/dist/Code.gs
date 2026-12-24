@@ -164,34 +164,8 @@ var App = (() => {
   var RUPEES = "INR=X";
   var sourceOf = (s) => isCommodity(s) ? COMMODITIES[s].source : s;
   var sourcesOf = (s) => isCommodity(s) ? [sourceOf(s), RUPEES] : isOption(s) ? [parseOption(s).index, VIX] : [s];
-  var derive = (s, [a, b]) => isCommodity(s) ? chartInRupees(a, b, s) : isOption(s) ? optionChart(s, a, b) : a;
-  function rateAt(points) {
-    let i = 0;
-    return (t) => {
-      while (i + 1 < points.length && points[i + 1][0] <= t) i++;
-      return points[i][1];
-    };
-  }
-  var r2 = (n) => Math.round(n * 100) / 100;
-  function chartInRupees(c, fx, symbol) {
-    var _a;
-    const { times, name } = COMMODITIES[symbol], rate = rateAt(fx.points.length ? fx.points.map((p) => [p[0], p[4]]) : [[0, fx.quote.price]]);
-    const prevRate = (_a = fx.quote.prev) != null ? _a : fx.quote.price;
-    return {
-      quote: { symbol, name, price: r2(c.quote.price * times * fx.quote.price), prev: c.quote.prev == null ? null : r2(c.quote.prev * times * prevRate), time: c.quote.time },
-      points: c.points.map(([t, o, h, l, close2, v]) => {
-        const k = rate(t) * times;
-        return [t, ...[o, h, l, close2].map((n) => r2(n * k)), v != null ? v : 0];
-      })
-    };
-  }
-  function candlesInRupees(list, fx, symbol) {
-    const rate = rateAt(fx.map((d) => [d.t, d.c])), { times } = COMMODITIES[symbol];
-    return list.map((d) => {
-      const k = rate(d.t) * times;
-      return { t: d.t, o: r2(d.o * k), h: r2(d.h * k), l: r2(d.l * k), c: r2(d.c * k) };
-    });
-  }
+  var derive = (s, [a, b]) => isCommodity(s) ? withRate(a, b, s) : isOption(s) ? optionChart(s, a, b) : a;
+  var withRate = (c, fx, symbol) => ({ ...c, quote: { ...c.quote, symbol, name: COMMODITIES[symbol].name, k: fx.quote.price * COMMODITIES[symbol].times } });
   function chartPath(symbol, range2) {
     const { base, size, lead } = readRange(range2);
     return `/v8/finance/chart/${encodeURIComponent(symbol)}?range=${lead ? LEAD[size](base) : base}&interval=${size === "10m" ? "5m" : size}`;
@@ -222,7 +196,9 @@ var App = (() => {
     const m = r == null ? void 0 : r.meta;
     if (!Number.isFinite(m == null ? void 0 : m.regularMarketPrice) || !Number.isFinite(m == null ? void 0 : m.regularMarketTime)) throw new Error(`No price for ${symbol}`);
     const k = (_e = (_d = (_c = r.indicators) == null ? void 0 : _c.quote) == null ? void 0 : _d[0]) != null ? _e : {}, { base, size } = readRange(range2 != null ? range2 : "1d");
-    const prev = (_g = (_f = m.previousClose) != null ? _f : base === "1d" ? m.chartPreviousClose : null) != null ? _g : null;
+    let prev = (_g = (_f = m.previousClose) != null ? _f : base === "1d" ? m.chartPreviousClose : null) != null ? _g : null;
+    const pct = m.regularMarketChangePercent, real = Number.isFinite(pct) && pct > -100 ? m.regularMarketPrice / (1 + pct / 100) : null;
+    if (symbol[0] === "^" && prev != null && real && Math.abs(prev / real - 1) > 5e-4) prev = Math.round(real * 100) / 100;
     const points = ((_h = r.timestamp) != null ? _h : []).map((t, i) => {
       var _a2, _b2, _c2, _d2, _e2, _f2;
       return [t * 1e3, (_a2 = k.open) == null ? void 0 : _a2[i], (_b2 = k.high) == null ? void 0 : _b2[i], (_c2 = k.low) == null ? void 0 : _c2[i], (_d2 = k.close) == null ? void 0 : _d2[i], (_f2 = (_e2 = k.volume) == null ? void 0 : _e2[i]) != null ? _f2 : 0];
@@ -314,7 +290,7 @@ var App = (() => {
   var rawChart = (symbol, range2) => readChart(get(chartPath(symbol, range2)), symbol, range2);
   var rawCandles = (symbol) => readCandles(get(candlesPath(symbol)), symbol);
   var chart = (symbol, range2 = "1d") => derive(symbol, sourcesOf(symbol).map((s) => rawChart(s, range2)));
-  var candles = (symbol) => isCommodity(symbol) ? candlesInRupees(rawCandles(sourceOf(symbol)), rawCandles(RUPEES), symbol) : rawCandles(symbol);
+  var candles = (symbol) => rawCandles(sourceOf(symbol));
   var search = (q) => readSearch(get(searchPath(q)));
   function quotes(symbols) {
     const all = [...new Set(symbols)], out = {}, errors = {}, fresh = {};
@@ -365,16 +341,14 @@ var App = (() => {
     });
     if (Object.keys(fresh).length) cache.putAll(fresh, 21600);
     const paths = all.map((s) => candlesPath(sourceOf(s), recent ? "2y" : "5y"));
-    if (all.some(isCommodity)) paths.push(candlesPath(RUPEES));
-    const got = getAll(paths), fx = got[all.length];
+    const got = getAll(paths);
     all.forEach((s, i) => {
       var _a;
       const r = got[i];
       try {
         if (r.error) throw new Error(r.error);
-        if (isCommodity(s) && fx.error) throw new Error(fx.error);
-        const c = readCandles(r.body, sourceOf(s), recent && !isCommodity(s));
-        found[s] = { candles: isCommodity(s) ? candlesInRupees(c, readCandles(fx.body, RUPEES), s) : c, company: (_a = firms[s]) != null ? _a : null };
+        const c = readCandles(r.body, sourceOf(s), recent);
+        found[s] = { candles: c, company: (_a = firms[s]) != null ? _a : null };
       } catch (e) {
         errors[s] = e.message;
       }
@@ -384,7 +358,7 @@ var App = (() => {
 
   // engine.js
   var START_CASH = 1e6;
-  var r22 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+  var r2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
   var OrderError = class extends Error {
   };
   function newAccount(cash = START_CASH) {
@@ -405,24 +379,45 @@ var App = (() => {
   }
   var istDate = (t) => new Date(t + 5.5 * 36e5).toISOString().slice(0, 10);
   var isMcx = (symbol) => typeof symbol === "string" && symbol.endsWith(".MC");
+  var show = (symbol, n) => isMcx(symbol) ? `$${n.toFixed(n < 10 ? 4 : 2)}` : `₹${n.toFixed(2)}`;
+  function toDollars(a, symbol, k) {
+    var _a;
+    if (!isMcx(symbol) || !k || ((_a = a.inDollars) != null ? _a : a.inDollars = []).includes(symbol)) return false;
+    const turn = (o, keys) => {
+      for (const x of keys) if ((o == null ? void 0 : o[x]) != null) o[x] = Math.round(o[x] / k * 1e4) / 1e4;
+    };
+    const exit = ["stop", "target", "step", "move", "start", "base", "high"];
+    for (const o of pending(a)) if (o.symbol === symbol) {
+      turn(o, ["limit"]);
+      turn(o.exit, exit);
+      o.k = k;
+    }
+    turn(a.guards[symbol], exit);
+    for (const x of a.alerts) if (x.symbol === symbol) turn(x, ["price"]);
+    a.inDollars.push(symbol);
+    return true;
+  }
   function charges(side, value, symbol) {
     if (isMcx(symbol)) {
       const fees = Math.min(20, value * 3e-4) + value * 22e-6;
-      return r22(fees * 1.18 + (side === "SELL" ? value * 1e-4 : value * 2e-5));
+      return r2(fees * 1.18 + (side === "SELL" ? value * 1e-4 : value * 2e-5));
     }
     if (typeof symbol === "string" && symbol.endsWith(".FO")) {
       const fees = 20 + value * 3513e-7;
-      return r22(fees * 1.18 + (side === "SELL" ? value * 15e-4 : value * 3e-5));
+      return r2(fees * 1.18 + (side === "SELL" ? value * 15e-4 : value * 3e-5));
     }
     const stt = value * 1e-3;
     const exchange = value * 297e-7;
     const sebi = value * 1e-6;
     const stamp = side === "BUY" ? value * 15e-5 : 0;
-    return r22(stt + exchange + sebi + stamp + (exchange + sebi) * 0.18);
+    return r2(stt + exchange + sebi + stamp + (exchange + sebi) * 0.18);
   }
-  var buyCost = (qty, price, symbol) => r22(qty * price + charges("BUY", qty * price, symbol));
+  var buyCost = (qty, price, symbol) => r2(qty * price + charges("BUY", qty * price, symbol));
   var pending = (a) => a.orders.filter((o) => o.status === "PENDING");
-  var reservedCash = (a) => r22(pending(a).filter((o) => o.side === "BUY").reduce((s, o) => s + buyCost(o.qty, o.limit, o.symbol), 0));
+  var reservedCash = (a) => r2(pending(a).filter((o) => o.side === "BUY").reduce((s, o) => {
+    var _a;
+    return s + buyCost(o.qty, o.limit * ((_a = o.k) != null ? _a : 1), o.symbol);
+  }, 0));
   var reservedQty = (a, symbol) => pending(a).filter((o) => o.side === "SELL" && o.symbol === symbol).reduce((s, o) => s + o.qty, 0);
   function isLive(quote2, now) {
     const ist = new Date(now + 5.5 * 36e5);
@@ -430,28 +425,29 @@ var App = (() => {
     const weekday = ist.getUTCDay() >= 1 && ist.getUTCDay() <= 5;
     return weekday && (isMcx(quote2.symbol) ? mins >= 540 && mins < 1410 : mins >= 555 && mins < 930) && now - quote2.time < 20 * 6e4;
   }
-  function fill(a, order, price, now) {
-    var _a;
-    const value = r22(order.qty * price);
+  function fill(a, order, price, now, k = 1) {
+    var _a, _b;
+    const value = r2(order.qty * price * k);
     const fee = charges(order.side, value, order.symbol);
     if (order.side === "BUY") {
       const h = (_a = a.holdings[order.symbol]) != null ? _a : { qty: 0, cost: 0 };
-      a.holdings[order.symbol] = { qty: h.qty + order.qty, cost: r22(h.cost + value + fee) };
-      a.cash = r22(a.cash - value - fee);
+      a.holdings[order.symbol] = { qty: h.qty + order.qty, cost: r2(h.cost + value + fee) };
+      if (isMcx(order.symbol) && (!h.qty || h.usd)) a.holdings[order.symbol].usd = ((_b = h.usd) != null ? _b : 0) + order.qty * price;
+      a.cash = r2(a.cash - value - fee);
     } else {
       const h = a.holdings[order.symbol];
-      const cost = order.qty === h.qty ? h.cost : r22(h.cost * order.qty / h.qty);
-      order.pnl = r22(value - fee - cost);
-      a.realized = r22(a.realized + order.pnl);
-      a.cash = r22(a.cash + value - fee);
+      const cost = order.qty === h.qty ? h.cost : r2(h.cost * order.qty / h.qty);
+      order.pnl = r2(value - fee - cost);
+      a.realized = r2(a.realized + order.pnl);
+      a.cash = r2(a.cash + value - fee);
       if (order.qty === h.qty) delete a.holdings[order.symbol];
-      else a.holdings[order.symbol] = { qty: h.qty - order.qty, cost: r22(h.cost - cost) };
+      else a.holdings[order.symbol] = { qty: h.qty - order.qty, cost: r2(h.cost - cost), ...h.usd && { usd: h.usd * (1 - order.qty / h.qty) } };
     }
-    Object.assign(order, { status: "FILLED", price, fee, filledAt: now });
+    Object.assign(order, { status: "FILLED", price, fee, filledAt: now, ...k !== 1 && { k } });
   }
   var crosses = (o, price) => o.side === "BUY" ? price <= o.limit : price >= o.limit;
   function placeOrder(a, { symbol, side, type, qty, limit }, quote2, now) {
-    var _a, _b, _c;
+    var _a, _b, _c, _d;
     if (side !== "BUY" && side !== "SELL") throw new OrderError("Side must be BUY or SELL.");
     if (type !== "MARKET" && type !== "LIMIT") throw new OrderError("Type must be MARKET or LIMIT.");
     if (!Number.isInteger(qty) || qty < 1 || qty > 1e6) throw new OrderError("Quantity must be a whole number from 1 to 1,000,000.");
@@ -460,16 +456,16 @@ var App = (() => {
     if (type === "MARKET" && !live2) throw new OrderError("The market is closed. Place a limit order and it will wait for the market to open.");
     if (side === "BUY") {
       if (((_a = a.day) == null ? void 0 : _a.halted) && a.day.date === istDate(now)) throw new OrderError("Daily loss limit reached: no more buying today. You can still sell.");
-      const need = buyCost(qty, type === "LIMIT" ? limit : quote2.price, symbol);
-      const free = r22(a.cash - reservedCash(a));
+      const need = buyCost(qty, (type === "LIMIT" ? limit : quote2.price) * ((_b = quote2.k) != null ? _b : 1), symbol);
+      const free = r2(a.cash - reservedCash(a));
       if (need > free) throw new OrderError(`Not enough cash: this needs ₹${need.toFixed(2)} and ₹${free.toFixed(2)} is free.`);
     } else {
-      const free = ((_c = (_b = a.holdings[symbol]) == null ? void 0 : _b.qty) != null ? _c : 0) - reservedQty(a, symbol);
+      const free = ((_d = (_c = a.holdings[symbol]) == null ? void 0 : _c.qty) != null ? _d : 0) - reservedQty(a, symbol);
       if (qty > free) throw new OrderError(`You have ${free} free to sell. Short selling is not supported.`);
     }
-    const order = { id: a.nextId++, symbol, side, type, qty, limit: type === "LIMIT" ? limit : null, status: "PENDING", createdAt: now };
+    const order = { id: a.nextId++, symbol, side, type, qty, limit: type === "LIMIT" ? limit : null, status: "PENDING", createdAt: now, ...quote2.k && { k: quote2.k } };
     a.orders.unshift(order);
-    if (type === "MARKET" || live2 && crosses(order, quote2.price)) fill(a, order, quote2.price, now);
+    if (type === "MARKET" || live2 && crosses(order, quote2.price)) fill(a, order, quote2.price, now, quote2.k);
     return order;
   }
   function expire(a, symbol, price, now) {
@@ -482,9 +478,9 @@ var App = (() => {
     const order = { id: a.nextId++, symbol, side: "SELL", type: "EXPIRY", qty, limit: null, status: "PENDING", createdAt: now, reason: "EXPIRED" };
     a.orders.unshift(order);
     fill(a, order, price, now);
-    order.pnl = r22(order.pnl + order.fee);
-    a.realized = r22(a.realized + order.fee);
-    a.cash = r22(a.cash + order.fee);
+    order.pnl = r2(order.pnl + order.fee);
+    a.realized = r2(a.realized + order.fee);
+    a.cash = r2(a.cash + order.fee);
     order.fee = 0;
     return order;
   }
@@ -493,7 +489,7 @@ var App = (() => {
     for (const o of pending(a).reverse()) {
       const q = quotes2[o.symbol];
       if (q && isLive(q, now) && crosses(o, q.price)) {
-        fill(a, o, q.price, now);
+        fill(a, o, q.price, now, q.k);
         done.push(o);
       }
     }
@@ -508,20 +504,20 @@ var App = (() => {
   function journal(a) {
     const p = a.orders.filter((o) => o.pnl != null).map((o) => o.pnl);
     const win = p.filter((x) => x > 0), loss = p.filter((x) => x <= 0);
-    const avg = (l) => l.length ? r22(l.reduce((x, y) => x + y, 0) / l.length) : null;
+    const avg = (l) => l.length ? r2(l.reduce((x, y) => x + y, 0) / l.length) : null;
     return { trades: p.length, wins: win.length, avgWin: avg(win), avgLoss: avg(loss), best: p.length ? Math.max(...p) : null, worst: p.length ? Math.min(...p) : null };
   }
   function summary(a, quotes2) {
     let value = 0, cost = 0, complete = true;
     const holdings = Object.entries(a.holdings).map(([symbol, h]) => {
-      var _a;
+      var _a, _b;
       const q = quotes2[symbol];
-      const now = q ? r22(h.qty * q.price) : null;
+      const now = q ? r2(h.qty * q.price * ((_a = q.k) != null ? _a : 1)) : null;
       if (q) {
         value += now;
         cost += h.cost;
       } else complete = false;
-      return { symbol, qty: h.qty, avg: r22(h.cost / h.qty), cost: h.cost, price: (_a = q == null ? void 0 : q.price) != null ? _a : null, value: now, pnl: q ? r22(now - h.cost) : null };
+      return { symbol, qty: h.qty, avg: r2(h.cost / h.qty), ...h.usd && { avgUsd: h.usd / h.qty }, cost: h.cost, price: (_b = q == null ? void 0 : q.price) != null ? _b : null, value: now, pnl: q ? r2(now - h.cost) : null };
     });
     return {
       cash: a.cash,
@@ -529,14 +525,15 @@ var App = (() => {
       startCash: a.startCash,
       realized: a.realized,
       holdings,
-      unrealized: complete ? r22(value - cost) : null,
-      equity: complete ? r22(a.cash + value) : null
+      unrealized: complete ? r2(value - cost) : null,
+      equity: complete ? r2(a.cash + value) : null
     };
   }
 
   // analysis.js
   var RULES = { fillDays: 5, holdDays: 20, minTrades: 8, costPct: 0.25 };
-  var r23 = (n) => Math.round(n * 100) / 100;
+  var r22 = (n) => Math.round(n * 100) / 100;
+  var fine = (n) => n < 10 ? Math.round(n * 1e4) / 1e4 : r22(n);
   function indicators(c) {
     const sum = [0];
     c.forEach((d, i) => sum.push(sum[i] + d.c));
@@ -580,7 +577,7 @@ var App = (() => {
   }
   function planAt(c, ind, i) {
     const buy2 = c[i].c - 0.5 * ind[i].atr;
-    return { buy: r23(buy2), target: r23(buy2 + 3 * ind[i].atr), stop: r23(buy2 - 1.5 * ind[i].atr) };
+    return { buy: fine(buy2), target: fine(buy2 + 3 * ind[i].atr), stop: fine(buy2 - 1.5 * ind[i].atr) };
   }
   function playPlan(c, i, plan) {
     let e = i + 1;
@@ -617,7 +614,7 @@ var App = (() => {
     return {
       trades: pcts.length,
       wins: pcts.filter((p) => p > 0).length,
-      avgPct: pcts.length ? r23(pcts.reduce((a, b) => a + b, 0) / pcts.length) : null,
+      avgPct: pcts.length ? r22(pcts.reduce((a, b) => a + b, 0) / pcts.length) : null,
       avgDays: pcts.length ? Math.round(days / pcts.length) : null,
       downs,
       falls
@@ -634,7 +631,7 @@ var App = (() => {
         if (c[i + YEAR].c > d.c) up++;
       }
     });
-    return { years: Math.round(c.length / YEAR), totalPct: r23((c.at(-1).c / c[0].c - 1) * 100), worstPct: r23(worst * 100), yearUpPct: n ? Math.round(up / n * 100) : null };
+    return { years: Math.round(c.length / YEAR), totalPct: r22((c.at(-1).c / c[0].c - 1) * 100), worstPct: r22(worst * 100), yearUpPct: n ? Math.round(up / n * 100) : null };
   }
   var weak = (f) => (f == null ? void 0 : f.profit) != null && (f.profit < 0 || f.profitBefore != null && f.profit < f.profitBefore);
   function analyse(symbol, c, company = null) {
@@ -652,7 +649,7 @@ var App = (() => {
       asOf: c[i].t,
       verdict: lean === "UP" ? weak(company) ? "UP_WEAK" : worked ? "BUY" : "UP_UNPROVEN" : lean === "DOWN" ? "AVOID" : "WAIT",
       plan: lean === "UP" ? planAt(c, ind, i) : null,
-      facts: { sma50: r23(ind[i].sma50), sma200: r23(ind[i].sma200), mom: r23(ind[i].mom), rsi: Math.round(ind[i].rsi) }
+      facts: { sma50: fine(ind[i].sma50), sma200: fine(ind[i].sma200), mom: r22(ind[i].mom), rsi: Math.round(ind[i].rsi) }
     };
   }
   function overall(list) {
@@ -663,7 +660,7 @@ var App = (() => {
       for (const k in t) t[k] += past[k];
       sum += ((_a = past.avgPct) != null ? _a : 0) * past.trades;
     }
-    return { ...t, avgPct: t.trades ? r23(sum / t.trades) : null };
+    return { ...t, avgPct: t.trades ? r22(sum / t.trades) : null };
   }
   var ORDER = ["BUY", "UP_UNPROVEN", "UP_WEAK", "WAIT", "AVOID", "NO_HISTORY"];
   var rank = (list) => [...list].sort((a, b) => {
@@ -672,20 +669,21 @@ var App = (() => {
   });
 
   // protect.js
-  var r24 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+  var r23 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+  var fine2 = (n) => n < 10 ? Math.round(n * 1e4) / 1e4 : r23(n);
   function event(a, text, now, quiet = false) {
     a.events.unshift({ id: a.nextId++, text, at: now, quiet });
     a.events.length = Math.min(a.events.length, 100);
   }
-  function readExit(x, price) {
+  function readExit(x, price, symbol) {
     const get2 = (k, name) => {
       if ((x == null ? void 0 : x[k]) == null) return null;
       if (!Number.isFinite(x[k]) || x[k] <= 0) throw new OrderError(`${name} must be above zero.`);
       return x[k];
     };
     const e = { stop: get2("stop", "Stop loss"), target: get2("target", "Target"), step: get2("step", "Trailing step"), move: get2("move", "Trailing move") };
-    if (e.stop != null && e.stop >= price) throw new OrderError(`The stop loss must be below ₹${price.toFixed(2)}.`);
-    if (e.target != null && e.target <= price) throw new OrderError(`The target must be above ₹${price.toFixed(2)}.`);
+    if (e.stop != null && e.stop >= price) throw new OrderError(`The stop loss must be below ${show(symbol, price)}.`);
+    if (e.target != null && e.target <= price) throw new OrderError(`The target must be above ${show(symbol, price)}.`);
     if (e.step == null !== (e.move == null)) throw new OrderError("Fill in both trailing amounts.");
     if (e.step != null && e.stop == null) throw new OrderError("A trailing stop needs a starting stop loss.");
     return e.stop == null && e.target == null ? null : e;
@@ -695,7 +693,7 @@ var App = (() => {
     g.high = Math.max(g.high, price);
     if (g.step == null) return false;
     const n = Math.floor((g.high - g.base) / g.step + 1e-9);
-    const stop = n > 0 ? r24(Math.min(g.start + n * g.move, g.base + (n - 1) * g.step)) : g.stop;
+    const stop = n > 0 ? fine2(Math.min(g.start + n * g.move, g.base + (n - 1) * g.step)) : g.stop;
     if (stop <= g.stop) return false;
     g.stop = stop;
     return true;
@@ -707,7 +705,7 @@ var App = (() => {
   function setExit(a, symbol, x, price) {
     if (!a.holdings[symbol]) throw new OrderError("You do not hold this stock.");
     if (autoHas(a, symbol)) throw new OrderError("Auto trading already manages the stop and target for this stock.");
-    const e = readExit(x, price), old = a.guards[symbol];
+    const e = readExit(x, price, symbol), old = a.guards[symbol];
     if (!e) {
       delete a.guards[symbol];
       return;
@@ -739,7 +737,7 @@ var App = (() => {
       const reason = g.stop != null && q.price <= g.stop ? g.stop > g.start ? "TRAIL" : "STOP" : g.target != null && q.price >= g.target ? "TARGET" : null;
       if (!reason) {
         const high = g.high;
-        if (ratchet(g, q.price)) event(a, `${symbol}: stop loss raised to ₹${g.stop.toFixed(2)}`, now, true);
+        if (ratchet(g, q.price)) event(a, `${symbol}: stop loss raised to ${show(symbol, g.stop)}`, now, true);
         changed || (changed = g.high !== high);
         continue;
       }
@@ -747,7 +745,7 @@ var App = (() => {
       const o = placeOrder(a, { symbol, side: "SELL", type: "MARKET", qty: held }, q, now);
       o.reason = reason;
       delete a.guards[symbol];
-      event(a, `${symbol}: ${reason === "TARGET" ? "target" : "stop loss"} reached, sold ${held} at ₹${o.price.toFixed(2)} (${o.pnl >= 0 ? "profit" : "loss"} ₹${Math.abs(o.pnl).toFixed(2)})`, now);
+      event(a, `${symbol}: ${reason === "TARGET" ? "target" : "stop loss"} reached, sold ${held} at ${show(symbol, o.price)} (${o.pnl >= 0 ? "profit" : "loss"} ₹${Math.abs(o.pnl).toFixed(2)})`, now);
       changed = true;
     }
     return changed;
@@ -764,22 +762,22 @@ var App = (() => {
       const q = quotes2[x.symbol];
       if (x.hitAt || !q || (x.dir === "ABOVE" ? q.price < x.price : q.price > x.price)) continue;
       x.hitAt = now;
-      event(a, `${x.symbol} is ${x.dir === "ABOVE" ? "above" : "below"} ₹${x.price.toFixed(2)}, now ₹${q.price.toFixed(2)}`, now);
+      event(a, `${x.symbol} is ${x.dir === "ABOVE" ? "above" : "below"} ${show(x.symbol, x.price)}, now ${show(x.symbol, q.price)}`, now);
       changed = true;
     }
     return changed;
   }
   function startDay(a, quotes2, now) {
-    var _a, _b, _c;
+    var _a, _b, _c, _d;
     const date = istDate(now);
     if (((_a = a.day) == null ? void 0 : _a.date) === date || !Object.values(quotes2).some((q) => isLive(q, now))) return false;
     let start = a.cash;
     for (const [s, h] of Object.entries(a.holdings)) {
       if (!quotes2[s]) return false;
       const q = quotes2[s];
-      start += h.qty * (istDate((_b = q.time) != null ? _b : now) === date ? (_c = q.prev) != null ? _c : q.price : q.price);
+      start += h.qty * (istDate((_b = q.time) != null ? _b : now) === date ? (_c = q.prev) != null ? _c : q.price : q.price) * ((_d = q.k) != null ? _d : 1);
     }
-    a.day = { date, start: r24(start), halted: false };
+    a.day = { date, start: r23(start), halted: false };
     return true;
   }
   function checkDay(a, equity, now) {
@@ -944,7 +942,7 @@ ZYDUSWELL ECLERX
 `.trim().split(/\s+/).map((s) => s + ".NS");
 
   // today.js
-  var r25 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+  var r24 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
   var minute = (t) => Math.floor((t + 5.5 * 36e5) % 864e5 / 6e4);
   var START = 585;
   var LAST = 840;
@@ -953,7 +951,7 @@ ZYDUSWELL ECLERX
   function strongest(day3) {
     return Object.entries(day3).filter(([, d]) => d.prev > 0 && d.closes.length > 5).map(([symbol, d]) => {
       const price = d.closes.at(-1), avg = d.closes.reduce((a, b) => a + b, 0) / d.closes.length;
-      return { symbol, price, chg: r25((price / d.prev - 1) * 100), overAvg: price > avg, time: d.time };
+      return { symbol, price, chg: r24((price / d.prev - 1) * 100), overAvg: price > avg, time: d.time };
     }).sort((a, b) => b.chg - a.chg).slice(0, SHORT).filter((x) => x.overAvg && x.chg > 0);
   }
   function choose(list, found) {
@@ -963,7 +961,7 @@ ZYDUSWELL ECLERX
       const f = (_a = found[symbol]) == null ? void 0 : _a.company, c = ((_c = (_b = found[symbol]) == null ? void 0 : _b.candles) != null ? _c : []).filter((d) => istDate(d.t) < istDate(time));
       if (c.length < 200 || !f || !(f.profitBefore > 0 && f.profit > f.profitBefore && f.sales > f.salesBefore)) return false;
       return price > mean(c, 50) && mean(c, 50) > mean(c, 200);
-    }).slice(0, KEEP).map(({ overAvg, ...x }) => ({ ...x, profitUp: r25((found[x.symbol].company.profit / found[x.symbol].company.profitBefore - 1) * 100) }));
+    }).slice(0, KEEP).map(({ overAvg, ...x }) => ({ ...x, profitUp: r24((found[x.symbol].company.profit / found[x.symbol].company.profitBefore - 1) * 100) }));
   }
   function keep(a, picks, now) {
     var _a, _b;
@@ -984,7 +982,7 @@ ZYDUSWELL ECLERX
   function score(a) {
     var _a;
     const done = ((_a = a.picks) != null ? _a : []).filter((p) => p.end != null), pct = done.map((p) => (p.end / p.price - 1) * 100 - 0.1);
-    return { days: new Set(done.map((p) => p.day)).size, picks: done.length, wins: pct.filter((x) => x > 0).length, avgPct: done.length ? r25(pct.reduce((x, y) => x + y, 0) / done.length) : null };
+    return { days: new Set(done.map((p) => p.day)).size, picks: done.length, wins: pct.filter((x) => x > 0).length, avgPct: done.length ? r24(pct.reduce((x, y) => x + y, 0) / done.length) : null };
   }
 
   // indicators.js
@@ -1099,7 +1097,7 @@ ZYDUSWELL ECLERX
   }
 
   // backtest.js
-  var r26 = (n) => Math.round(n * 100) / 100;
+  var r25 = (n) => Math.round(n * 100) / 100;
   function playExit(c, e, exit) {
     const entry = c[e].o, at = (pct) => entry * (1 + pct / 100);
     const g = newGuard({
@@ -1130,9 +1128,9 @@ ZYDUSWELL ECLERX
     return {
       trades: n,
       winPct: n ? Math.round(pcts.filter((p) => p > 0).length / n * 100) : null,
-      avgPct: n ? r26(pcts.reduce((a, b) => a + b, 0) / n) : null,
-      worstPct: n ? r26(Math.min(...pcts)) : null,
-      totalPct: r26((growth - 1) * 100)
+      avgPct: n ? r25(pcts.reduce((a, b) => a + b, 0) / n) : null,
+      worstPct: n ? r25(Math.min(...pcts)) : null,
+      totalPct: r25((growth - 1) * 100)
     };
   }
   function backtest(c, { entry, stop, target, step, move }) {
@@ -1145,7 +1143,7 @@ ZYDUSWELL ECLERX
       fixed: run(c, signal, { stop, target, step: null, move: null }),
       trailing: step == null ? null : run(c, signal, { stop, target, step, move }),
       trailingNoTarget: step == null || target == null ? null : run(c, signal, { stop, target: null, step, move }),
-      holdPct: r26((c.at(-1).c / c[201].o - 1) * 100 - RULES.costPct)
+      holdPct: r25((c.at(-1).c / c[201].o - 1) * 100 - RULES.costPct)
     };
   }
 
@@ -1154,9 +1152,9 @@ ZYDUSWELL ECLERX
   var MIXED = 0.5;
   var BAD = 0;
   var yes = (x) => x ? GOOD : BAD;
-  var r27 = (n) => Math.round(n * 100) / 100;
+  var r26 = (n) => Math.round(n * 100) / 100;
   function total(checks) {
-    const items = checks.filter((x) => x[1] != null).map(([k, v, ...n]) => [k, v, ...n.map((x) => typeof x === "number" ? r27(x) : x)]);
+    const items = checks.filter((x) => x[1] != null).map(([k, v, ...n]) => [k, v, ...n.map((x) => typeof x === "number" ? r26(x) : x)]);
     return items.length < 4 ? null : { pct: Math.round(items.reduce((a, x) => a + x[1], 0) / items.length * 100), items };
   }
   function companyScore(f) {
@@ -1322,6 +1320,7 @@ KIRLOSIND ANUP MAHLOG
     ]);
     const now = Date.now();
     const changed = [
+      ...Object.values(quotes2).map((q) => toDollars(account, q.symbol, q.k)),
       startDay(account, quotes2, now),
       matchPending(account, quotes2, now).length > 0,
       startExits(account),
@@ -1412,7 +1411,7 @@ KIRLOSIND ANUP MAHLOG
       var _a;
       const all = [...new Set(String((_a = q.get("symbols")) != null ? _a : "").split(","))].filter((s) => isStock(s) || isIndex(s) || isCommodity(s)).slice(0, 30);
       const { found, errors } = live(all), now = Date.now();
-      return { found: Object.fromEntries(Object.entries(found).map(([s, x]) => [s, { ...scores(x.candles, x.company), live: moving(x.candles, now) }])), errors };
+      return { found: Object.fromEntries(Object.entries(found).map(([s, x]) => [s, { ...scores(x.candles, x.company), live: isCommodity(s) ? istDate(x.candles.at(-1).t) === istDate(now) : moving(x.candles, now) }])), errors };
     },
     "GET /api/search": (q) => {
       var _a;
@@ -1468,7 +1467,8 @@ KIRLOSIND ANUP MAHLOG
       if (o && b.qty % o.lot) bad(`Options trade in lots of ${o.lot}.`);
       if (o && b.side === "BUY" && !expiries(o.root, Date.now()).includes(o.day)) bad("That expiry date is not offered.");
       const q = quote(symbol);
-      const exit = b.side === "BUY" && b.exit ? readExit(b.exit, b.type === "LIMIT" ? b.limit : q.price) : null;
+      toDollars(account, symbol, q.k);
+      const exit = b.side === "BUY" && b.exit ? readExit(b.exit, b.type === "LIMIT" ? b.limit : q.price, symbol) : null;
       if (exit && account.auto.trades.some((t) => t.symbol === symbol && t.status === "HELD")) bad("Auto trading already manages the stop and target for this stock.");
       const order = placeOrder(account, { ...b, symbol }, q, Date.now());
       if (exit) order.exit = exit;
@@ -1491,12 +1491,14 @@ KIRLOSIND ANUP MAHLOG
     },
     "POST /api/exit": (_, b) => {
       const s = tradable(b.symbol), q = quote(s);
+      toDollars(account, s, q.k);
       setExit(account, s, b, q.price);
       save();
       return {};
     },
     "POST /api/alert": (_, b) => {
       const s = tradable(b.symbol), q = quote(s);
+      toDollars(account, s, q.k);
       addAlert(account, s, b.price, q);
       save();
       return {};
