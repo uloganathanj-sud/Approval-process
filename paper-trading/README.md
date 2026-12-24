@@ -56,7 +56,7 @@ The app shows the matching figure beside the reasons. Companies that have left t
 
 ### Ranking the 1000 largest companies
 
-Ideas → "டாப் 1000" sorts the 1000 (or 500) largest NSE companies by any of the three scores or their average, from the top or from the bottom. The page asks for 20 companies at a time, about 15 to 20 MB in all the first time. Pressed in market hours, it uses the prices of that moment, with today's candle still unfinished; while the page stays open it then refreshes every 5 minutes, asking only for today's prices. After the close it uses the closing prices. The past figures below were measured on closing prices, not on half-finished days. `top1000.js` holds the list, taken from NSE's market-value report of 24 Dec 2026.
+Ideas → "டாப் 1000" sorts the 1000 (or 500) largest NSE companies by any of the three scores or their average, from the top or from the bottom, showing 10 to 500 of them or all. Each row carries the average, and a count shows how many companies fall in each band. The page asks for 20 companies at a time, about 15 to 20 MB in all the first time. Pressed in market hours, it uses the prices of that moment, with today's candle still unfinished; while the page stays open it then refreshes every 5 minutes, asking only for today's prices. After the close it uses the closing prices. The past figures below were measured on closing prices, not on half-finished days. `top1000.js` holds the list, taken from NSE's market-value report of 24 Dec 2026.
 
 Being at the top meant little in the same test (20 stocks each week): by average the top 20 ended in profit 51% of the time, the last 20 46%, any stock 48%. By trend it was 55%, 51% and 53%.
 
