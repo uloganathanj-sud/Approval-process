@@ -13,6 +13,7 @@ import { ROOTS, VIX, parseOption, isOption, expiries, chain, optionName, optionP
 import { indicators } from './indicators.js';
 import { backtest } from './backtest.js';
 import { scores } from './scores.js';
+import { TOP1000 } from './top1000.js';
 
 let account, store = () => {};
 const save = () => store(account);
@@ -133,6 +134,16 @@ export const routes = {
     let lead = [];
     try { lead = (await market.chart(symbol, range + '+')).points; } catch { /* The lines then start later on the chart. */ }
     return { ...data, ind: indicators(data.points, lead, range === '1d' || range === '5d') };
+  },
+  // The three percentages for 20 of the 1000 largest companies at a time: [company, trend, indicators, close, change %].
+  'GET /api/rank': async (q) => {
+    const from = Math.max(0, Math.floor(Number(q.get('from')) || 0)), all = TOP1000.slice(from, from + 20);
+    const { found } = await market.histories(all, true);
+    const row = ({ candles: c, company }) => {
+      const s = scores(c, company), n = c.length;
+      return [s.company?.pct ?? null, s.trend?.pct ?? null, s.indicators?.pct ?? null, n ? c[n - 1].c : null, n > 1 ? Math.round((c[n - 1].c / c[n - 2].c - 1) * 1e4) / 100 : null, s.asOf];
+    };
+    return { symbols: all, total: TOP1000.length, rows: all.map((s) => (found[s] ? row(found[s]) : null)) };
   },
   'GET /api/options': async (q) => {
     const root = q.get('root') === 'BANKNIFTY' ? 'BANKNIFTY' : 'NIFTY', dates = expiries(root, Date.now());

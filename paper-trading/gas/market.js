@@ -61,7 +61,7 @@ export function day(symbols) {
   return { day: out, missing: symbols.filter((s) => !out[s]).length };
 }
 
-export function histories(symbols) {
+export function histories(symbols, recent = false) {
   const all = [...symbols], found = {}, errors = {}, firms = {}, fresh = {};
   const cache = CacheService.getScriptCache(), hits = cache.getAll(all.map((s) => `g|${s}`));
   const need = all.filter((s) => !hits[`g|${s}`] && isStock(s));
@@ -72,7 +72,7 @@ export function histories(symbols) {
     fresh[`g|${need[i]}`] = JSON.stringify(firms[need[i]]);
   });
   if (Object.keys(fresh).length) cache.putAll(fresh, 21600);
-  const paths = all.map((s) => candlesPath(sourceOf(s)));
+  const paths = all.map((s) => candlesPath(sourceOf(s), recent ? '2y' : '5y'));
   if (all.some(isCommodity)) paths.push(candlesPath(RUPEES));
   const got = getAll(paths), fx = got[all.length];
   all.forEach((s, i) => {

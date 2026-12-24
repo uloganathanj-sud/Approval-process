@@ -56,12 +56,13 @@ export async function day(symbols) {
   return { day: out, missing };
 }
 
-// Price history and company results for many stocks, four at a time to stay polite to the source.
-export async function histories(symbols) {
+// Price history and company results for many stocks, a few at a time to stay polite to the source.
+// "recent" asks for two years instead of five and keeps no copy, for lists of hundreds.
+export async function histories(symbols, recent = false) {
   const todo = [...symbols], found = {}, errors = {};
-  await Promise.all(Array.from({ length: 4 }, async () => {
+  await Promise.all(Array.from({ length: recent ? 6 : 4 }, async () => {
     for (let s; (s = todo.shift());) {
-      try { const [c, f] = await Promise.all([candles(s), isStock(s) ? company(s) : null]); found[s] = { candles: c, company: f }; }
+      try { const [c, f] = await Promise.all([recent ? get(candlesPath(s, '2y')).then((b) => readCandles(b, s)) : candles(s), isStock(s) ? company(s) : null]); found[s] = { candles: c, company: f }; }
       catch (e) { errors[s] = e.cause?.message || e.message; }
     }
   }));

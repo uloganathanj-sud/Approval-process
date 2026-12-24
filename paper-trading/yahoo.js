@@ -50,7 +50,7 @@ export function chartPath(symbol, range) {
   if (!RANGES[base]) throw new Error('Unknown range');
   return `/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range === base ? base : LEAD[base]}&interval=${RANGES[base]}`;
 }
-export const candlesPath = (symbol) => `/v8/finance/chart/${encodeURIComponent(symbol)}?range=5y&interval=1d`;
+export const candlesPath = (symbol, range = '5y') => `/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=1d`;
 // Today's five-minute prices of up to 20 stocks in one answer.
 export const sparkPath = (symbols) => `/v8/finance/spark?symbols=${symbols.map(encodeURIComponent).join(',')}&range=1d&interval=5m`;
 export function readSpark(body) {

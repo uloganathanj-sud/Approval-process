@@ -54,6 +54,12 @@ Under each stock the app shows three percentages: company results, price trend, 
 
 The app shows the matching figure beside the reasons. Companies that have left the Nifty 500 are missing from the test, so real results may be lower.
 
+### Ranking the 1000 largest companies
+
+Ideas → "டாப் 1000" sorts the 1000 (or 500) largest NSE companies by any of the three scores or their average, from the top or from the bottom. The page asks for 20 companies at a time, about 15 to 20 MB in all, and keeps the result on the device until the next closing price. `top1000.js` holds the list, taken from NSE's market-value report of 24 Dec 2026.
+
+Being at the top meant little in the same test (20 stocks each week): by average the top 20 ended in profit 51% of the time, the last 20 46%, any stock 48%. By trend it was 55%, 51% and 53%.
+
 ## Options (F&O)
 
 Nifty (weekly) and Bank Nifty (monthly) calls and puts can be bought and sold on in whole lots, up to about 40 days ahead. There are no futures and no option writing, since both need margin.

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { strongest, choose, keep, unsettled, settle, score } from '../today.js';
 import { NIFTY500 } from '../nifty500.js';
+import { TOP1000 } from '../top1000.js';
 import { isStock, readSpark, inTwenties } from '../yahoo.js';
 const at = (d, t) => Date.parse(`2026-12-${d}T${t}:00+05:30`);
 
@@ -33,4 +34,8 @@ test('keeps one list a day, unchanged, and scores it after the close', () => {
 
 test('reads a batch answer with gaps', () => {
   assert.deepEqual(readSpark({ A: { timestamp: [1, 2], close: [5, null], previousClose: 4 }, B: { timestamp: null } }), { A: { prev: 4, closes: [5], time: 1000 } });
+});
+
+test('the list of large companies is whole', () => {
+  assert.ok(TOP1000.length === 1000 && new Set(TOP1000).size === 1000 && TOP1000.every(isStock));
 });
