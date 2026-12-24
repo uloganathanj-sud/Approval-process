@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="deck">#07090B</color>
+    <color name="menu">#14181B</color>
+    <!-- The page is dark only when the theme itself is a dark one. -->
+    <style name="App" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:statusBarColor">@color/deck</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowBackground">@color/deck</item>
+    </style>
+</resources>
