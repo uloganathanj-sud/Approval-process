@@ -1,0 +1,108 @@
+package app.papertrading;
+
+import android.app.AlarmManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.PowerManager;
+import java.util.Calendar;
+import java.util.TimeZone;
+
+/** Runs the app's check every 20 seconds in market hours, and sleeps until the next opening otherwise. */
+public class WatchService extends Service {
+    private static final String CHANNEL = "watch";
+    private static final long EVERY = 20000;
+    private static boolean running;
+
+    static boolean wanted(Context c) { return c.getSharedPreferences("watch", MODE_PRIVATE).getBoolean("on", false); }
+
+    static void want(Context c, boolean on) {
+        if (on != wanted(c)) c.getSharedPreferences("watch", MODE_PRIVATE).edit().putBoolean("on", on).apply();
+        if (on) startIfNeeded(c); else if (running) c.stopService(new Intent(c, WatchService.class));
+    }
+
+    static void startIfNeeded(Context c) {
+        if (running || !wanted(c)) return;
+        try {
+            c.startForegroundService(new Intent(c, WatchService.class));
+        } catch (IllegalStateException e) {
+            // Android refuses this while the app is in the background; the next time it is opened starts it.
+        }
+    }
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private PowerManager.WakeLock awake;
+    private final Runnable loop = new Runnable() {
+        @Override public void run() {
+            handler.removeCallbacks(this);
+            if (untilOpen() == 0) {
+                // Renewed each time, so it lapses by itself if the loop ever stops.
+                awake.acquire(3 * EVERY);
+                Engine.get(WatchService.this).tick();
+                handler.postDelayed(this, EVERY);
+            } else {
+                PendingIntent wake = PendingIntent.getForegroundService(WatchService.this, 0, new Intent(WatchService.this, WatchService.class), PendingIntent.FLAG_IMMUTABLE);
+                getSystemService(AlarmManager.class).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + untilOpen(), wake);
+            }
+        }
+    };
+
+    /** Milliseconds until NSE next opens; 0 while it is open (09:15 to 15:32 IST, Monday to Friday). */
+    static long untilOpen() {
+        Calendar now = Calendar.getInstance(TimeZone.getTimeZone("Asia/Kolkata"));
+        int minute = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE);
+        if (weekday(now) && minute >= 555 && minute < 932) return 0;
+        Calendar next = (Calendar) now.clone();
+        next.set(Calendar.HOUR_OF_DAY, 9);
+        next.set(Calendar.MINUTE, 15);
+        next.set(Calendar.SECOND, 0);
+        next.set(Calendar.MILLISECOND, 0);
+        while (!next.after(now) || !weekday(next)) next.add(Calendar.DATE, 1);
+        return next.getTimeInMillis() - now.getTimeInMillis();
+    }
+
+    private static boolean weekday(Calendar c) {
+        int d = c.get(Calendar.DAY_OF_WEEK);
+        return d != Calendar.SATURDAY && d != Calendar.SUNDAY;
+    }
+
+    @Override public void onCreate() {
+        super.onCreate();
+        running = true;
+        awake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "papertrading:watch");
+        awake.setReferenceCounted(false);
+        getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel(CHANNEL, "பின்னணியில் கவனிப்பு", NotificationManager.IMPORTANCE_LOW));
+        foreground();
+    }
+
+    // Android closes an app whose service does not show its notice promptly, so this is done at both entry points.
+    private void foreground() {
+        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        startForeground(1, new Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.notify).setContentTitle("Paper Trading")
+            .setContentText("மார்க்கெட் நேரத்தில் விலைகளைக் கவனிக்கிறது").setContentIntent(open).setOngoing(true).build());
+    }
+
+    @Override public int onStartCommand(Intent intent, int flags, int id) {
+        foreground();
+        if (!wanted(this)) { stopSelf(); return START_NOT_STICKY; }
+        Engine.get(this);
+        handler.post(loop);
+        return START_STICKY;
+    }
+
+    @Override public void onDestroy() {
+        running = false;
+        handler.removeCallbacks(loop);
+        if (awake.isHeld()) awake.release();
+        super.onDestroy();
+    }
+
+    @Override public IBinder onBind(Intent intent) { return null; }
+}
