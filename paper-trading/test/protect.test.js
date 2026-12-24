@@ -112,3 +112,12 @@ test('backtest exits', () => {
   const r = backtest(c, { entry: 'ALWAYS', ...e });
   assert.ok(r.fixed.trades > 0 && r.fixed.winPct === 100 && r.holdPct > 0);
 });
+
+test('a commodity exit typed in rupees keeps the trail when only the target changes', () => {
+  const k = 2.984, a = { holdings: { 'GOLD.MC': { qty: 1 } }, guards: { 'GOLD.MC': { stop: 3285.18, target: 4000, step: 182.51, move: 182.51, start: 3200, base: 3700, high: 3710 } }, auto: { trades: [] } };
+  const back = (n) => Math.round(n * k * 100) / 100 / k;
+  setExit(a, 'GOLD.MC', { stop: back(3285.18), step: back(182.51), move: back(182.51), target: 4100 }, 3650, k);
+  assert.equal(a.guards['GOLD.MC'].base, 3700); assert.equal(a.guards['GOLD.MC'].target, 4100);
+  setExit(a, 'GOLD.MC', { stop: 3400, step: 182.51, move: 182.51, target: 4100 }, 3650, k);
+  assert.equal(a.guards['GOLD.MC'].stop, 3400); assert.equal(a.guards['GOLD.MC'].base, 3650);
+});

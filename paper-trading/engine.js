@@ -18,7 +18,8 @@ export const istDate = (t) => new Date(t + 5.5 * 3600e3).toISOString().slice(0, 
 const isMcx = (symbol) => typeof symbol === 'string' && symbol.endsWith('.MC');
 
 // Commodity prices are in dollars, and quote.k turns them into rupees; everything else is in rupees already.
-export const show = (symbol, n) => (isMcx(symbol) ? `$${n.toFixed(n < 10 ? 4 : 2)}` : `₹${n.toFixed(2)}`);
+// With k (rupees per dollar of price) a commodity shows both.
+export const show = (symbol, n, k) => (isMcx(symbol) ? `$${n.toFixed(n < 10 ? 4 : 2)}${k ? ` (₹${(n * k).toFixed(2)})` : ''}` : `₹${n.toFixed(2)}`);
 
 // Accounts from before commodities were shown in dollars: turns what is still waiting for a price, once.
 export function toDollars(a, symbol, k) {

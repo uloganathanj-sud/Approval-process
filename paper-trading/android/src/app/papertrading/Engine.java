@@ -63,7 +63,7 @@ final class Engine {
         this.app = app;
         file = new AtomicFile(new File(app.getFilesDir(), "account.json"));
         NotificationManager nm = app.getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel(ALERTS, "விற்பனை, அலர்ட்", NotificationManager.IMPORTANCE_HIGH));
+        nm.createNotificationChannel(new NotificationChannel(ALERTS, "Sales and alerts", NotificationManager.IMPORTANCE_HIGH));
         create();
     }
 
@@ -210,12 +210,12 @@ final class Engine {
             if (screen == null || screen.isFinishing()) { result.cancel(); return true; }
             AlertDialog.Builder b = new AlertDialog.Builder(screen).setMessage(text);
             if (input != null) b.setView(input);
-            b.setPositiveButton("சரி", new DialogInterface.OnClickListener() {
+            b.setPositiveButton("OK", new DialogInterface.OnClickListener() {
                 @Override public void onClick(DialogInterface d, int w) {
                     if (input != null) ((JsPromptResult) result).confirm(input.getText().toString()); else result.confirm();
                 }
             });
-            b.setNegativeButton("வேண்டாம்", new DialogInterface.OnClickListener() {
+            b.setNegativeButton("Cancel", new DialogInterface.OnClickListener() {
                 @Override public void onClick(DialogInterface d, int w) { result.cancel(); }
             });
             b.setOnCancelListener(new DialogInterface.OnCancelListener() {

@@ -179,7 +179,7 @@ export const routes = {
     if (o && b.side === 'BUY' && !expiries(o.root, Date.now()).includes(o.day)) bad('That expiry date is not offered.');
     const q = await market.quote(symbol);
     engine.toDollars(account, symbol, q.k);
-    const exit = b.side === 'BUY' && b.exit ? readExit(b.exit, b.type === 'LIMIT' ? b.limit : q.price, symbol) : null;
+    const exit = b.side === 'BUY' && b.exit ? readExit(b.exit, b.type === 'LIMIT' ? b.limit : q.price, symbol, q.k) : null;
     if (exit && account.auto.trades.some((t) => t.symbol === symbol && t.status === 'HELD')) bad('Auto trading already manages the stop and target for this stock.');
     const order = engine.placeOrder(account, { ...b, symbol }, q, Date.now());
     if (exit) order.exit = exit;
@@ -202,7 +202,7 @@ export const routes = {
   'POST /api/exit': async (_, b) => {
     const s = tradable(b.symbol), q = await market.quote(s);
     engine.toDollars(account, s, q.k);
-    setExit(account, s, b, q.price); save(); return {};
+    setExit(account, s, b, q.price, q.k); save(); return {};
   },
   'POST /api/alert': async (_, b) => {
     const s = tradable(b.symbol), q = await market.quote(s);

@@ -379,7 +379,7 @@ var App = (() => {
   }
   var istDate = (t) => new Date(t + 5.5 * 36e5).toISOString().slice(0, 10);
   var isMcx = (symbol) => typeof symbol === "string" && symbol.endsWith(".MC");
-  var show = (symbol, n) => isMcx(symbol) ? `$${n.toFixed(n < 10 ? 4 : 2)}` : `₹${n.toFixed(2)}`;
+  var show = (symbol, n, k) => isMcx(symbol) ? `$${n.toFixed(n < 10 ? 4 : 2)}${k ? ` (₹${(n * k).toFixed(2)})` : ""}` : `₹${n.toFixed(2)}`;
   function toDollars(a, symbol, k) {
     var _a;
     if (!isMcx(symbol) || !k || ((_a = a.inDollars) != null ? _a : a.inDollars = []).includes(symbol)) return false;
@@ -675,15 +675,15 @@ var App = (() => {
     a.events.unshift({ id: a.nextId++, text, at: now, quiet });
     a.events.length = Math.min(a.events.length, 100);
   }
-  function readExit(x, price, symbol) {
-    const get2 = (k, name) => {
-      if ((x == null ? void 0 : x[k]) == null) return null;
-      if (!Number.isFinite(x[k]) || x[k] <= 0) throw new OrderError(`${name} must be above zero.`);
-      return x[k];
+  function readExit(x, price, symbol, k) {
+    const get2 = (k2, name) => {
+      if ((x == null ? void 0 : x[k2]) == null) return null;
+      if (!Number.isFinite(x[k2]) || x[k2] <= 0) throw new OrderError(`${name} must be above zero.`);
+      return x[k2];
     };
     const e = { stop: get2("stop", "Stop loss"), target: get2("target", "Target"), step: get2("step", "Trailing step"), move: get2("move", "Trailing move") };
-    if (e.stop != null && e.stop >= price) throw new OrderError(`The stop loss must be below ${show(symbol, price)}.`);
-    if (e.target != null && e.target <= price) throw new OrderError(`The target must be above ${show(symbol, price)}.`);
+    if (e.stop != null && e.stop >= price) throw new OrderError(`The stop loss must be below ${show(symbol, price, k)}.`);
+    if (e.target != null && e.target <= price) throw new OrderError(`The target must be above ${show(symbol, price, k)}.`);
     if (e.step == null !== (e.move == null)) throw new OrderError("Fill in both trailing amounts.");
     if (e.step != null && e.stop == null) throw new OrderError("A trailing stop needs a starting stop loss.");
     return e.stop == null && e.target == null ? null : e;
@@ -702,15 +702,16 @@ var App = (() => {
     var _a;
     return (_a = a.auto) == null ? void 0 : _a.trades.some((t) => t.symbol === s && t.status === "HELD");
   };
-  function setExit(a, symbol, x, price) {
+  function setExit(a, symbol, x, price, k) {
     if (!a.holdings[symbol]) throw new OrderError("You do not hold this stock.");
     if (autoHas(a, symbol)) throw new OrderError("Auto trading already manages the stop and target for this stock.");
-    const e = readExit(x, price, symbol), old = a.guards[symbol];
+    const e = readExit(x, price, symbol, k), old = a.guards[symbol];
+    const same = (n) => old[n] === e[n] || k && old[n] != null && e[n] != null && Math.abs(old[n] - e[n]) < old[n] * 1e-3;
     if (!e) {
       delete a.guards[symbol];
       return;
     }
-    if (old && old.stop === e.stop && old.step === e.step && old.move === e.move) old.target = e.target;
+    if (old && same("stop") && same("step") && same("move")) old.target = e.target;
     else a.guards[symbol] = newGuard(e, price);
   }
   function startExits(a) {
@@ -737,7 +738,7 @@ var App = (() => {
       const reason = g.stop != null && q.price <= g.stop ? g.stop > g.start ? "TRAIL" : "STOP" : g.target != null && q.price >= g.target ? "TARGET" : null;
       if (!reason) {
         const high = g.high;
-        if (ratchet(g, q.price)) event(a, `${symbol}: stop loss raised to ${show(symbol, g.stop)}`, now, true);
+        if (ratchet(g, q.price)) event(a, `${symbol}: stop loss raised to ${show(symbol, g.stop, q.k)}`, now, true);
         changed || (changed = g.high !== high);
         continue;
       }
@@ -745,7 +746,7 @@ var App = (() => {
       const o = placeOrder(a, { symbol, side: "SELL", type: "MARKET", qty: held }, q, now);
       o.reason = reason;
       delete a.guards[symbol];
-      event(a, `${symbol}: ${reason === "TARGET" ? "target" : "stop loss"} reached, sold ${held} at ${show(symbol, o.price)} (${o.pnl >= 0 ? "profit" : "loss"} ₹${Math.abs(o.pnl).toFixed(2)})`, now);
+      event(a, `${symbol}: ${reason === "TARGET" ? "target" : "stop loss"} reached, sold ${held} at ${show(symbol, o.price, q.k)} (${o.pnl >= 0 ? "profit" : "loss"} ₹${Math.abs(o.pnl).toFixed(2)})`, now);
       changed = true;
     }
     return changed;
@@ -762,7 +763,7 @@ var App = (() => {
       const q = quotes2[x.symbol];
       if (x.hitAt || !q || (x.dir === "ABOVE" ? q.price < x.price : q.price > x.price)) continue;
       x.hitAt = now;
-      event(a, `${x.symbol} is ${x.dir === "ABOVE" ? "above" : "below"} ${show(x.symbol, x.price)}, now ${show(x.symbol, q.price)}`, now);
+      event(a, `${x.symbol} is ${x.dir === "ABOVE" ? "above" : "below"} ${show(x.symbol, x.price, q.k)}, now ${show(x.symbol, q.price, q.k)}`, now);
       changed = true;
     }
     return changed;
@@ -1468,7 +1469,7 @@ KIRLOSIND ANUP MAHLOG
       if (o && b.side === "BUY" && !expiries(o.root, Date.now()).includes(o.day)) bad("That expiry date is not offered.");
       const q = quote(symbol);
       toDollars(account, symbol, q.k);
-      const exit = b.side === "BUY" && b.exit ? readExit(b.exit, b.type === "LIMIT" ? b.limit : q.price, symbol) : null;
+      const exit = b.side === "BUY" && b.exit ? readExit(b.exit, b.type === "LIMIT" ? b.limit : q.price, symbol, q.k) : null;
       if (exit && account.auto.trades.some((t) => t.symbol === symbol && t.status === "HELD")) bad("Auto trading already manages the stop and target for this stock.");
       const order = placeOrder(account, { ...b, symbol }, q, Date.now());
       if (exit) order.exit = exit;
@@ -1492,7 +1493,7 @@ KIRLOSIND ANUP MAHLOG
     "POST /api/exit": (_, b) => {
       const s = tradable(b.symbol), q = quote(s);
       toDollars(account, s, q.k);
-      setExit(account, s, b, q.price);
+      setExit(account, s, b, q.price, q.k);
       save();
       return {};
     },

@@ -90,7 +90,7 @@ public class WatchService extends Service {
         running = this;
         awake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "papertrading:watch");
         awake.setReferenceCounted(false);
-        getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel(CHANNEL, "பின்னணியில் கவனிப்பு", NotificationManager.IMPORTANCE_LOW));
+        getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel(CHANNEL, "Watching in the background", NotificationManager.IMPORTANCE_LOW));
         foreground();
     }
 
@@ -98,7 +98,7 @@ public class WatchService extends Service {
     private void foreground() {
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         startForeground(1, new Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.notify).setContentTitle("Paper Trading")
-            .setContentText("மார்க்கெட் நேரத்தில் விலைகளைக் கவனிக்கிறது").setContentIntent(open).setOngoing(true).build());
+            .setContentText("Watching prices during market hours").setContentIntent(open).setOngoing(true).build());
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int id) {

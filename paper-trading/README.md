@@ -11,7 +11,7 @@ Needs Node 20 or newer; there is nothing to install. The account is saved in `da
 - **Orders:** market and limit, buy and sell, whole shares, delivery only (no short selling or intraday leverage).
 - **Limit orders** are checked about every 20 seconds while the server runs and fill at the latest price. A price touched between checks can be missed.
 - **Market hours:** orders fill 09:15-15:30 IST on weekdays, and only if the stock traded in the last 20 minutes, which also covers holidays.
-- **Commodities** (gold, silver, crude oil, natural gas, copper) trade 09:00-23:30 IST. MCX has no free feed, so these are the world futures prices (COMEX, NYMEX) as quoted, in dollars, about 10 minutes late. They are not MCX prices. Limits, stops and alerts are in dollars too; only the practice money is in rupees, so a trade is counted at the dollar rate of that moment for the unit traded (1 g gold, 100 g silver, 1 kg copper). There are no lots, margin or expiry; the source moves to the next month's contract by itself, and the price can jump then.
+- **Commodities** (gold, silver, crude oil, natural gas, copper) trade 09:00-23:30 IST. MCX has no free feed, so these are the world futures prices (COMEX, NYMEX) about 10 minutes late. They are not MCX prices. A switch shows them in rupees for the unit traded (converted at the current dollar rate, without import duty or tax) or in dollars as quoted. Limits, stops and alerts are typed in the currency shown and kept in dollars, so their rupee value moves a little with the dollar. The practice money is in rupees, so a trade is counted at the dollar rate of that moment for the unit traded (1 g gold, 100 g silver, 1 kg copper). There are no lots, margin or expiry; the source moves to the next month's contract by itself, and the price can jump then.
 - **Indices** (Nifty 50, Sensex, Bank Nifty, Nifty IT) have charts only. Funds that follow three of them can be bought.
 - **Prices** come from Yahoo Finance's unofficial endpoint. They can be delayed and the endpoint can change. For an official live feed, replace `market.js` with a broker API.
 - **Charges** approximate delivery trades with zero brokerage, and MCX futures at 0.03% or ₹20 an order, whichever is less; DP charges are left out.
@@ -20,11 +20,11 @@ Needs Node 20 or newer; there is nothing to install. The account is saved in `da
 
 ## Ideas (which stock, what price)
 
-"அனலைஸ் பண்ணு" checks 32 large NSE stocks plus your watchlist and holdings, using finished daily candles.
+"Analyse stocks" checks 32 large NSE stocks plus your watchlist and holdings, using finished daily candles.
 
 - **May rise:** price above its 50-day average, that average above the 200-day one, 20-day change positive, RSI at most 70. **May fall** is the reverse, with RSI at least 30. A candlestick pattern on the last day pointing the other way (engulfing, hammer, shooting star) cancels either. Anything else is "unclear".
 - **Buy price** is half an average day's range (ATR) below the last close, **sell price** 3 ATR above the buy price, **stop** 1.5 ATR below it.
-- **"முன்பு"** replays the same rules over the stock's last five years, after 0.25% costs, waiting 5 days for the buy price and holding about 20 trading days at most. A stock is a "buy" idea only with at least 8 past trades and a positive average.
+- **"This stock before"** replays the same rules over the stock's last five years, after 0.25% costs, waiting 5 days for the buy price and holding about 20 trading days at most. A stock is a "buy" idea only with at least 8 past trades and a positive average.
 - **Company results:** yearly profit, sales and P/E are shown. A loss, or lower profit than the year before, holds back a buy idea. This part is not in the past record.
 - **Percentages** are how often the rules made money in the past, not the chance that the price will rise. The one-year figure uses overlapping periods, so it rests on only a few separate years.
 - **Record when last checked (24 Dec 2026, 32 stocks, 5 years):** 964 "may rise" trades, 45% made money, +0.66% each on average after costs. After 362 "falling trend" signals the price was lower 20 days later only 42% of the time, so that label means "do not buy now", not "will fall". The stocks are today's large companies, which flatters the results.
@@ -56,7 +56,7 @@ The app shows the matching figure beside the reasons. Companies that have left t
 
 ### Ranking the 1000 largest companies
 
-Ideas → "டாப் 1000" sorts the 1000 (or 500) largest NSE companies by any of the three scores or their average, from the top or from the bottom, showing 10 to 500 of them or all. Each row carries the average, and a count shows how many companies fall in each band. The page asks for 20 companies at a time, about 15 to 20 MB in all the first time. Pressed in market hours, it uses the prices of that moment, with today's candle still unfinished; while the page stays open it then refreshes every 5 minutes, asking only for today's prices. After the close it uses the closing prices. The past figures below were measured on closing prices, not on half-finished days. `top1000.js` holds the list, taken from NSE's market-value report of 24 Dec 2026.
+Ideas → "Top 1000" sorts the 1000 (or 500) largest NSE companies by any of the three scores or their average, from the top or from the bottom, showing 10 to 500 of them or all. Each row carries the average, and a count shows how many companies fall in each band. The page asks for 20 companies at a time, about 15 to 20 MB in all the first time. Pressed in market hours, it uses the prices of that moment, with today's candle still unfinished; while the page stays open it then refreshes every 5 minutes, asking only for today's prices. After the close it uses the closing prices. The past figures below were measured on closing prices, not on half-finished days. `top1000.js` holds the list, taken from NSE's market-value report of 24 Dec 2026.
 
 Being at the top meant little in the same test (20 stocks each week): by average the top 20 ended in profit 51% of the time, the last 20 46%, any stock 48%. By trend it was 55%, 51% and 53%.
 
@@ -69,6 +69,8 @@ Nifty (weekly) and Bank Nifty (monthly) calls and puts can be bought and sold on
 - **Open interest as a signal:** put-call ratio, max pain, open-interest changes and two learned models were tested on NSE's daily files. On the 96 days they had not seen, both models had the next day's Nifty direction right 49% of the time, so nothing here uses them.
 
 ## Look and full-screen chart
+
+The app is in English. Home has Explore, Holdings, Positions (stocks bought today, options, commodities), Orders and Watchlist.
 
 The page follows the phone's light or dark setting. The button beside the candle size opens the chart alone on the whole screen; `−`, `+` or two fingers zoom, and one finger slides a zoomed chart sideways. Under a Nifty or Bank Nifty chart are the nearest Call and Put at model prices. "Recently viewed" is kept on the phone only.
 
@@ -88,9 +90,9 @@ The button under the chart turns these on and off: SMA 20/50/200, EMA 9/21, Boll
 
 Set an amount and pick a mode:
 
-- **என்னிடம் கேட்டு வாங்கு (confirm):** shows each idea with its plan and past record and buys only after you say yes. Saying yes also accepts the plan's sell and stop prices, which then act alone. Unanswered ideas expire after a day.
-- **முழு ஆட்டோ (full):** buys without asking.
-- **நிறுத்து (off):** drops open suggestions and waiting buys, but keeps watching shares already bought.
+- **Ask me first (confirm):** shows each idea with its plan and past record and buys only after you say yes. Saying yes also accepts the plan's sell and stop prices, which then act alone. Unanswered ideas expire after a day.
+- **Full auto (full):** buys without asking.
+- **Off (off):** drops open suggestions and waiting buys, but keeps watching shares already bought.
 
 While the market is open the server looks for "buy" ideas every 30 minutes, splits the amount into 5 equal slots, and places limit buys at the plan price. It sells at the target, at the stop, or after 28 days, checking about every 20 seconds. Buys not filled in 7 days are cancelled.
 
@@ -98,7 +100,7 @@ It works only while `npm start` is running on a computer that is awake. It never
 
 ## Stop loss, target and trailing stop
 
-Tick "ஸ்டாப் லாஸ் / இலக்கு வை" when buying, or use the button beside a holding. With trailing on, every time the price rises by your step the stop rises by your chosen amount, and it never comes down. Bought at 100 with stop 90, step 5 and move 5: at 105 the stop is 95, at 110 it is 100, at 115 it is 105. A bigger move climbs faster but stays one step below the level reached. You can type a new stop at any time.
+Tick "Set stop loss / target" when buying, or use the button beside a holding. With trailing on, every time the price rises by your step the stop rises by your chosen amount, and it never comes down. Bought at 100 with stop 90, step 5 and move 5: at 105 the stop is 95, at 110 it is 100, at 115 it is 105. A bigger move climbs faster but stays one step below the level reached. You can type a new stop at any time.
 
 - One stop and target covers all shares of that stock. It works only while the server runs, checks about every 20 seconds, and sells at the price then, which can be below the stop after a sudden fall.
 - Auto trades can trail too, in steps of half their starting risk.
