@@ -7,6 +7,8 @@ import { INDICES, COMMODITIES, isStock, isIndex, isCommodity } from './yahoo.js'
 import { analyse, overall, rank } from './analysis.js';
 import { newAuto, setAuto, answer, manage, enter } from './auto.js';
 import { readExit, setExit, startExits, runGuards, addAlert, runAlerts, startDay, checkDay } from './protect.js';
+import { NIFTY500 } from './nifty500.js';
+import { strongest, choose, keep, unsettled, settle, score } from './today.js';
 import { backtest } from './backtest.js';
 
 let account, store = () => {};
@@ -52,6 +54,25 @@ export async function ideas(q) {
   return { list: rank(list), overall: overall(list), failed: Object.keys(errors), reason: Object.values(errors)[0] ?? null, total: all.length };
 }
 
+// The strongest of 500 today, plus the score of the lists kept on earlier days.
+async function today() {
+  for (const p of unsettled(account, Date.now())) {
+    try {
+      const old = Date.now() - p.at > 4 * 86400e3;
+      settle(p, (await market.chart(p.symbol, old ? '1mo' : '5d')).points);
+    } catch { /* No price just now: tried again next time. */ }
+  }
+  const { day, missing } = await market.day(NIFTY500);
+  if (!Object.keys(day).length) throw new Error('no prices arrived');
+  const now = Date.now(), top = strongest(day);
+  const { found } = await market.histories(top.map((x) => x.symbol));
+  const list = choose(top, found), asOf = Math.max(...Object.values(day).map((d) => d.time));
+  const live = engine.isLive({ price: 1, time: asOf }, now);
+  const kept = live && keep(account, list, now);
+  save();
+  return { list, live, asOf, kept, checked: NIFTY500.length - missing, missing, score: score(account), past: (account.picks ?? []).slice(0, 50) };
+}
+
 // Something to follow while nobody has the page open?
 export const following = () => account.auto.mode !== 'OFF' || account.orders.some((o) => o.status === 'PENDING')
   || account.auto.trades.some((t) => t.status !== 'CLOSED') || Object.keys(account.guards).length > 0
@@ -74,6 +95,7 @@ const tradable = (s) => (isCommodity(s) ? s : stock(s));
 export const routes = {
   'GET /api/state': async () => state(),
   'GET /api/ideas': ideas,
+  'POST /api/today': today,
   'GET /api/search': async (q) => (q.get('q')?.trim() ? market.search(q.get('q').trim().slice(0, 50)) : []),
   'GET /api/chart': async (q) => {
     const s = q.get('symbol');
@@ -137,7 +159,7 @@ export const routes = {
   },
   'POST /api/reset': async (_, b) => {
     if (!(Number.isFinite(b.cash) && b.cash >= 1000 && b.cash <= 1e9)) bad('Choose an amount from ₹1,000 to ₹100 crore.');
-    account = { ...engine.newAccount(b.cash), watchlist: account.watchlist, auto: newAuto() };
+    account = { ...engine.newAccount(b.cash), watchlist: account.watchlist, picks: account.picks, auto: newAuto() };
     save();
     return {};
   },

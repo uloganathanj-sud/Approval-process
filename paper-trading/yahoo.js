@@ -43,6 +43,17 @@ export function chartPath(symbol, range) {
   return `/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=${RANGES[range]}`;
 }
 export const candlesPath = (symbol) => `/v8/finance/chart/${encodeURIComponent(symbol)}?range=5y&interval=1d`;
+// Today's five-minute prices of up to 20 stocks in one answer.
+export const sparkPath = (symbols) => `/v8/finance/spark?symbols=${symbols.map(encodeURIComponent).join(',')}&range=1d&interval=5m`;
+export function readSpark(body) {
+  const out = {};
+  for (const [s, d] of Object.entries(body ?? {})) {
+    const p = (d?.timestamp ?? []).map((t, i) => [t * 1000, d.close?.[i]]).filter((x) => Number.isFinite(x[1]));
+    if (p.length) out[s] = { prev: d.previousClose ?? d.chartPreviousClose ?? null, closes: p.map((x) => x[1]), time: p.at(-1)[0] };
+  }
+  return out;
+}
+export const inTwenties = (list) => Array.from({ length: Math.ceil(list.length / 20) }, (_, i) => list.slice(i * 20, i * 20 + 20));
 export const searchPath = (q) => `/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=15&newsCount=0`;
 export function companyPath(symbol) {
   const now = Math.floor(Date.now() / 1000);

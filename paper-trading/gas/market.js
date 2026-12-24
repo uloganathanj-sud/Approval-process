@@ -1,6 +1,6 @@
 // Market data inside Google Apps Script. Same functions as ../market.js, without promises.
 /* global UrlFetchApp, CacheService */
-import { isCommodity, sourceOf, RUPEES, chartInRupees, candlesInRupees, chartPath, candlesPath, companyPath, searchPath, readChart, readCandles, readCompany, readSearch } from '../yahoo.js';
+import { isCommodity, sourceOf, RUPEES, chartInRupees, candlesInRupees, chartPath, candlesPath, companyPath, searchPath, sparkPath, readSpark, inTwenties, readChart, readCandles, readCompany, readSearch } from '../yahoo.js';
 const BASE = 'https://query1.finance.yahoo.com';
 
 // Fetches many paths together. Each answer is { body } or { error }.
@@ -56,6 +56,12 @@ export function quote(symbol) {
   const r = quotes([symbol]);
   if (!r.quotes[symbol]) throw new Error(r.errors[symbol]);
   return r.quotes[symbol];
+}
+
+export function day(symbols) {
+  const groups = inTwenties(symbols), out = {};
+  getAll(groups.map(sparkPath)).forEach((r) => { if (!r.error) Object.assign(out, readSpark(r.body)); });
+  return { day: out, missing: symbols.filter((s) => !out[s]).length };
 }
 
 export function histories(symbols) {

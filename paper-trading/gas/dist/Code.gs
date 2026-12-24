@@ -77,6 +77,20 @@ var App = (() => {
     return `/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=${RANGES[range]}`;
   }
   var candlesPath = (symbol) => `/v8/finance/chart/${encodeURIComponent(symbol)}?range=5y&interval=1d`;
+  var sparkPath = (symbols) => `/v8/finance/spark?symbols=${symbols.map(encodeURIComponent).join(",")}&range=1d&interval=5m`;
+  function readSpark(body) {
+    var _a, _b, _c;
+    const out = {};
+    for (const [s, d] of Object.entries(body != null ? body : {})) {
+      const p = ((_a = d == null ? void 0 : d.timestamp) != null ? _a : []).map((t, i) => {
+        var _a2;
+        return [t * 1e3, (_a2 = d.close) == null ? void 0 : _a2[i]];
+      }).filter((x) => Number.isFinite(x[1]));
+      if (p.length) out[s] = { prev: (_c = (_b = d.previousClose) != null ? _b : d.chartPreviousClose) != null ? _c : null, closes: p.map((x) => x[1]), time: p.at(-1)[0] };
+    }
+    return out;
+  }
+  var inTwenties = (list) => Array.from({ length: Math.ceil(list.length / 20) }, (_, i) => list.slice(i * 20, i * 20 + 20));
   var searchPath = (q) => `/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=15&newsCount=0`;
   function companyPath(symbol) {
     const now = Math.floor(Date.now() / 1e3);
@@ -102,8 +116,8 @@ var App = (() => {
     const r = (_b = (_a = body == null ? void 0 : body.chart) == null ? void 0 : _a.result) == null ? void 0 : _b[0], q = (_d = (_c = r == null ? void 0 : r.indicators) == null ? void 0 : _c.quote) == null ? void 0 : _d[0];
     if (!q) throw new Error(`No history for ${symbol}`);
     const now = new Date(Date.now() + 5.5 * 36e5);
-    const today = Math.floor(now / 864e5), ended = isStock(symbol) && now.getUTCHours() * 60 + now.getUTCMinutes() >= 945;
-    const data = ((_e = r.timestamp) != null ? _e : []).map((t, i) => ({ t: t * 1e3, o: q.open[i], h: q.high[i], l: q.low[i], c: q.close[i] })).filter((d) => [d.o, d.h, d.l, d.c].every((n) => Number.isFinite(n) && n > 0)).filter((d) => ended || Math.floor((d.t + 5.5 * 36e5) / 864e5) < today);
+    const today2 = Math.floor(now / 864e5), ended = isStock(symbol) && now.getUTCHours() * 60 + now.getUTCMinutes() >= 945;
+    const data = ((_e = r.timestamp) != null ? _e : []).map((t, i) => ({ t: t * 1e3, o: q.open[i], h: q.high[i], l: q.low[i], c: q.close[i] })).filter((d) => [d.o, d.h, d.l, d.c].every((n) => Number.isFinite(n) && n > 0)).filter((d) => ended || Math.floor((d.t + 5.5 * 36e5) / 864e5) < today2);
     return data;
   }
   function readCompany(body) {
@@ -190,6 +204,13 @@ var App = (() => {
     const r = quotes([symbol]);
     if (!r.quotes[symbol]) throw new Error(r.errors[symbol]);
     return r.quotes[symbol];
+  }
+  function day(symbols) {
+    const groups = inTwenties(symbols), out = {};
+    getAll(groups.map(sparkPath)).forEach((r) => {
+      if (!r.error) Object.assign(out, readSpark(r.body));
+    });
+    return { day: out, missing: symbols.filter((s) => !out[s]).length };
   }
   function histories(symbols) {
     const all = [...symbols], found = {}, errors = {}, firms = {}, fresh = {};
@@ -729,8 +750,84 @@ var App = (() => {
     return placed;
   }
 
+  // nifty500.js
+  var NIFTY500 = `
+360ONE ABB ACC ACMESOLAR AIAENG APLAPOLLO AUBANK AWL AADHARHFC AARTIIND AAVAS ABBOTINDIA ACE ACUTAAS ADANIENSOL ADANIENT ADANIGREEN ADANIPORTS
+ADANIPOWER ATGL ABCAPITAL ABREL ABSLAMC CPPLUS AEGISLOG AEGISVOPAK AETHER AFCONS AFFLE AJANTPHARM ALKEM ABDL ARE&M AMBER AMBUJACEM ANANDRATHI ANANTRAJ
+ANGELONE ANTHEM ANURAS APARINDS APOLLOHOSP APOLLOTYRE APTUS ASAHIINDIA ASHOKLEY ASIANPAINT ASTERDM ASTRAL ATHERENERG ATUL AUROPHARMA AIIL AVANTIFEED
+DMART AXISBANK AZAD BEML BLS BSE BAGMANE BAJAJ-AUTO BAJFINANCE BAJAJFINSV BAJAJHLDNG BAJAJHFL BALKRISIND BALRAMCHIN BANDHANBNK BANKBARODA BANKINDIA
+MAHABANK BATAINDIA BELRISE BERGEPAINT BHARATCOAL BDL BEL BHARATFORG BHEL BPCL BHARTIARTL BHARTIHEXA GROWW BIOCON BSOFT BBOX BLUESTARCO BOSCHLTD
+FIRSTCRY BRIGADE BRITANNIA BIRET CCL CESC CGPOWER CIEINDIA CRISIL CANFINHOME CANBK CANHLIFE CAPLIPOINT CGCL CARBORUNIV CARTRADE CASTROLIND CEATLTD
+CEMPRO CENTRALBK CDSL CMPDI CHAMBLFERT CHENNPETRO CHOICEIN CHOLAHLDNG CHOLAFIN CIPLA CUB CLEANMAX CLEAN COALINDIA COCHINSHIP COFORGE COHANCE COLPAL
+CAMS CONCORDBIO CONCOR COROMANDEL CRAFTSMAN CREDITACC CROMPTON CUMMINSIND CUPID CYIENT DLF DOMS DABUR DALBHARAT DATAPATTNS DEEPAKFERT DEEPAKNTR
+DELHIVERY DEVYANI DIVISLAB DIXON LALPATHLAB DRREDDY EIDPARRY EIHOTEL EMBASSY EICHERMOT ELECON ELGIEQUIP EMAMILTD EMCURE EMMVEE ENDURANCE ENGINERSIN
+ESCORTS ETERNAL EXIDEIND NYKAA FEDERALBNK FACT FINCABLES FSL FIVESTAR FORCEMOT FORTIS FRACTAL GAIL GVT&D GMRAIRPORT GABRIEL GALLANTT GRSE GICRE
+GILLETTE GLAND GLAXO GLENMARK MEDANTA GPIL GODFRYPHLP GODREJCP GODREJIND GODREJPROP GRANULES GRAPHITE GRASIM GRAVITA GESHIP FLUOROCHEM GMDCLTD
+HBLENGINE HCLTECH HDBFS HDFCAMC HDFCBANK HDFCLIFE HEGAM HFCL HAVELLS HEROMOTOCO HEXT HSCL HINDALCO HAL HINDCOPPER HINDPETRO HINDUNILVR HINDZINC
+POWERINDIA HOMEFIRST HONASA HONAUT HUDCO HYUNDAI ICICIBANK ICICILIFE ICICIGI ICICIAMC IDBI IDFCFIRSTB IFCI IIFL INOXINDIA IRB IRCON ITCHOTELS ITC ITI
+INDIACEM INDIAMART INDIANB IEX INDHOTEL IOC IOB IRCTC IRFC IREDA IGL INDUSTOWER INDUSINDBK NAUKRI INFY INOXWIND INTELLECT INDIGO IGIL IKS IPCALAB
+JKCEMENT JBMA JKTYRE JMFINANCIL JSWCEMENT JSWENERGY JSWINFRA JSWSTEEL JAINREC JPPOWER J&KBANK JINDALSAW JSL JINDALSTEL JIOFIN JUBLFOOD JUBLINGREA JWL
+JYOTICNC KPRMILL KEI KPITTECH KSB KAJARIACER KPIL KALYANKJIL KARURVYSYA KAYNES KEC KFINTECH KIRLOSBROS KIRLOSENG KOTAKBANK KIMS LTF LTTS LGEINDIA
+LICHSGFIN LTFOODS LTM LT LAURUSLABS LEMONTREE LENSKART LICI LINDEINDIA LLOYDSME LODHA LUPIN MMTC MRF MTARTECH MGL M&MFIN M&M MANAPPURAM MRPL MANKIND
+MARICO MARUTI MFSL MAXHEALTH MAZDOCK MEESHO MINDACORP MSUMI MOTILALOFS MPHASIS MCX MUTHOOTFIN NATCOPHARM NBCC NCC NHPC NLCINDIA NMDC NSLNISP NTPCGREEN
+NTPC NH NATIONALUM NAVA NAVINFLUOR NESTLEIND NETWEB NEULANDLAB NAM-INDIA NUVAMA NUVOCO OBEROIRLTY ONGC OIL OLAELEC OLECTRA PAYTM ONESOURCE OFSS
+POLICYBZR PCBL PGEL PIIND PNBHOUSING PTCIL PVRINOX PAGEIND PARADEEP PATANJALI PERSISTENT PETRONET PHOENIXLTD PWL PIDILITIND PINELABS PIRAMALFIN
+PPLPHARMA POLYMED POLYCAB POONAWALLA PFC POWERGRID PREMIERENE PRESTIGE PFOCUS PRIVISCL PNB RRKABEL RBLBANK RECLTD RHIM RITES RADICO RVNL RAILTEL
+RAINBOW RKFORGE REDINGTON RELIANCE RPOWER RUBICON SBICARD SBILIFE SJVN SHRIPISTON SRF SAGILITY SAILIFE SAMMAANCAP MOTHERSON SANSERA SARDAEN SCHAEFFLER
+SCHNEIDER SCI SHREECEM SHRIRAMFIN SHYAMMETL ENRIN SIEMENS SIGNATURE SOBHA SOLARINDS SONACOMS STARHEALTH SBIN SAIL STLTECH SUMICHEM SUNPHARMA SUNTV
+SUNDARMFIN SUPREMEIND SUZLON SWANCORP SWIGGY SYNGENE SYRMA TBOTEK TDPOWERSYS TVSMOTOR TATACAP TATACHEM TATACOMM TCS TATACONSUM TATAELXSI TATAINVEST
+TMCV TMPV TATAPOWER TATASTEEL TATATECH TTML TECHM TECHNOE TEGA TEJASNET TENNIND THANGAMAYL NIACL RAMCOCEM THERMAX TIMKEN TITAGARH TITAN TORNTPHARM
+TORNTPOWER TARIL TRENT TRIDENT TRITURBINE TIINDIA UCOBANK UNOMINDA UPL UTIAMC ULTRACEMCO UNIONBANK UBL UNITDSPR URBANCO USHAMART VTL VBL VAML VISL
+VEDL VOGL VEDPOWER VIJAYA VMM IDEA VOLTAS WAAREEENER WELCORP WELSPUNLIV WHIRLPOOL WIPRO WOCKPHARMA YESBANK ZFCVINDIA ZEEL ZENTEC ZENSARTECH ZYDUSLIFE
+ZYDUSWELL ECLERX
+`.trim().split(/\s+/).map((s) => s + ".NS");
+
+  // today.js
+  var r25 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+  var minute = (t) => Math.floor((t + 5.5 * 36e5) % 864e5 / 6e4);
+  var START = 585;
+  var LAST = 840;
+  var SHORT = 50;
+  var KEEP = 10;
+  function strongest(day2) {
+    return Object.entries(day2).filter(([, d]) => d.prev > 0 && d.closes.length > 5).map(([symbol, d]) => {
+      const price = d.closes.at(-1), avg = d.closes.reduce((a, b) => a + b, 0) / d.closes.length;
+      return { symbol, price, chg: r25((price / d.prev - 1) * 100), overAvg: price > avg, time: d.time };
+    }).sort((a, b) => b.chg - a.chg).slice(0, SHORT).filter((x) => x.overAvg && x.chg > 0);
+  }
+  function choose(list, found) {
+    const mean = (c, n) => c.slice(-n).reduce((a, d) => a + d.c, 0) / n;
+    return list.filter(({ symbol, price, time }) => {
+      var _a, _b, _c;
+      const f = (_a = found[symbol]) == null ? void 0 : _a.company, c = ((_c = (_b = found[symbol]) == null ? void 0 : _b.candles) != null ? _c : []).filter((d) => istDate(d.t) < istDate(time));
+      if (c.length < 200 || !f || !(f.profitBefore > 0 && f.profit > f.profitBefore && f.sales > f.salesBefore)) return false;
+      return price > mean(c, 50) && mean(c, 50) > mean(c, 200);
+    }).slice(0, KEEP).map(({ overAvg, ...x }) => ({ ...x, profitUp: r25((found[x.symbol].company.profit / found[x.symbol].company.profitBefore - 1) * 100) }));
+  }
+  function keep(a, picks, now) {
+    var _a, _b;
+    const day2 = istDate(now), m = minute(now);
+    if (m < START || m > LAST || !picks.length || ((_a = a.picks) != null ? _a : []).some((p) => p.day === day2)) return false;
+    a.picks = [...picks.map((p) => ({ day: day2, at: now, symbol: p.symbol, price: p.price, end: null })), ...(_b = a.picks) != null ? _b : []].slice(0, 600);
+    return true;
+  }
+  var unsettled = (a, now) => {
+    var _a;
+    return ((_a = a.picks) != null ? _a : []).filter((p) => p.end == null && !p.lost && (p.day < istDate(now) || minute(now) >= 925));
+  };
+  function settle(p, points) {
+    const own = points.filter((x) => istDate(x[0]) === p.day && minute(x[0]) <= 900);
+    if (own.length) p.end = own.at(-1)[4];
+    else p.lost = true;
+  }
+  function score(a) {
+    var _a;
+    const done = ((_a = a.picks) != null ? _a : []).filter((p) => p.end != null), pct = done.map((p) => (p.end / p.price - 1) * 100 - 0.1);
+    return { days: new Set(done.map((p) => p.day)).size, picks: done.length, wins: pct.filter((x) => x > 0).length, avgPct: done.length ? r25(pct.reduce((x, y) => x + y, 0) / done.length) : null };
+  }
+
   // backtest.js
-  var r25 = (n) => Math.round(n * 100) / 100;
+  var r26 = (n) => Math.round(n * 100) / 100;
   function playExit(c, e, exit) {
     const entry = c[e].o, at = (pct) => entry * (1 + pct / 100);
     const g = newGuard({
@@ -761,9 +858,9 @@ var App = (() => {
     return {
       trades: n,
       winPct: n ? Math.round(pcts.filter((p) => p > 0).length / n * 100) : null,
-      avgPct: n ? r25(pcts.reduce((a, b) => a + b, 0) / n) : null,
-      worstPct: n ? r25(Math.min(...pcts)) : null,
-      totalPct: r25((growth - 1) * 100)
+      avgPct: n ? r26(pcts.reduce((a, b) => a + b, 0) / n) : null,
+      worstPct: n ? r26(Math.min(...pcts)) : null,
+      totalPct: r26((growth - 1) * 100)
     };
   }
   function backtest(c, { entry, stop, target, step, move }) {
@@ -776,7 +873,7 @@ var App = (() => {
       fixed: run(c, signal, { stop, target, step: null, move: null }),
       trailing: step == null ? null : run(c, signal, { stop, target, step, move }),
       trailingNoTarget: step == null || target == null ? null : run(c, signal, { stop, target: null, step, move }),
-      holdPct: r25((c.at(-1).c / c[201].o - 1) * 100 - RULES.costPct)
+      holdPct: r26((c.at(-1).c / c[201].o - 1) * 100 - RULES.costPct)
     };
   }
 
@@ -837,6 +934,25 @@ var App = (() => {
     const list = Object.entries(found).map(([s, x]) => analyse(s, x.candles, x.company));
     return { list: rank(list), overall: overall(list), failed: Object.keys(errors), reason: (_a = Object.values(errors)[0]) != null ? _a : null, total: all.length };
   }
+  function today() {
+    var _a;
+    for (const p of unsettled(account, Date.now())) {
+      try {
+        const old = Date.now() - p.at > 4 * 864e5;
+        settle(p, chart(p.symbol, old ? "1mo" : "5d").points);
+      } catch {
+      }
+    }
+    const { day: day2, missing } = day(NIFTY500);
+    if (!Object.keys(day2).length) throw new Error("no prices arrived");
+    const now = Date.now(), top = strongest(day2);
+    const { found } = histories(top.map((x) => x.symbol));
+    const list = choose(top, found), asOf = Math.max(...Object.values(day2).map((d) => d.time));
+    const live = isLive({ price: 1, time: asOf }, now);
+    const kept = live && keep(account, list, now);
+    save();
+    return { list, live, asOf, kept, checked: NIFTY500.length - missing, missing, score: score(account), past: ((_a = account.picks) != null ? _a : []).slice(0, 50) };
+  }
   var following = () => account.auto.mode !== "OFF" || account.orders.some((o) => o.status === "PENDING") || account.auto.trades.some((t) => t.status !== "CLOSED") || Object.keys(account.guards).length > 0 || account.alerts.some((x) => !x.hitAt) || Boolean(account.dailyLimit && Object.keys(account.holdings).length);
   var late = () => [
     ...Object.keys(account.holdings),
@@ -861,6 +977,7 @@ var App = (() => {
   var routes = {
     "GET /api/state": () => state(),
     "GET /api/ideas": ideas,
+    "POST /api/today": today,
     "GET /api/search": (q) => {
       var _a;
       return ((_a = q.get("q")) == null ? void 0 : _a.trim()) ? search(q.get("q").trim().slice(0, 50)) : [];
@@ -951,7 +1068,7 @@ var App = (() => {
     },
     "POST /api/reset": (_, b) => {
       if (!(Number.isFinite(b.cash) && b.cash >= 1e3 && b.cash <= 1e9)) bad("Choose an amount from ₹1,000 to ₹100 crore.");
-      account = { ...newAccount(b.cash), watchlist: account.watchlist, auto: newAuto() };
+      account = { ...newAccount(b.cash), watchlist: account.watchlist, picks: account.picks, auto: newAuto() };
       save();
       return {};
     }

@@ -1,6 +1,6 @@
 // Market data for the Node server. gas/market.js offers the same functions inside Google Apps Script.
 // To use a broker feed instead, replace both with ones that return the same shapes.
-import { isCommodity, sourceOf, RUPEES, chartInRupees, candlesInRupees, chartPath, candlesPath, companyPath, searchPath, readChart, readCandles, readCompany, readSearch } from './yahoo.js';
+import { isCommodity, sourceOf, RUPEES, chartInRupees, candlesInRupees, chartPath, candlesPath, companyPath, searchPath, sparkPath, readSpark, inTwenties, readChart, readCandles, readCompany, readSearch } from './yahoo.js';
 const BASE = process.env.YAHOO_BASE || 'https://query1.finance.yahoo.com';
 
 async function get(path) {
@@ -43,6 +43,19 @@ export async function quotes(symbols) {
     try { out[s] = await quote(s); } catch (e) { errors[s] = e.cause?.message || e.message; }
   }));
   return { quotes: out, errors };
+}
+
+// Today's prices for hundreds of stocks. Groups that fail are left out and counted.
+export async function day(symbols) {
+  const todo = inTwenties(symbols), out = {};
+  let missing = 0;
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let g; (g = todo.shift());) {
+      try { const got = readSpark(await get(sparkPath(g))); Object.assign(out, got); missing += g.filter((s) => !got[s]).length; }
+      catch { missing += g.length; }
+    }
+  }));
+  return { day: out, missing };
 }
 
 // Price history and company results for many stocks, four at a time to stay polite to the source.
