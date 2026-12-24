@@ -6,13 +6,15 @@ import * as market from './market.js';
 import * as engine from './engine.js';
 import { analyse, overall, rank } from './analysis.js';
 import { newAuto, setAuto, answer, manage, enter } from './auto.js';
+import { readExit, setExit, startExits, runGuards, addAlert, runAlerts, startDay, checkDay } from './protect.js';
+import { backtest } from './backtest.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const file = process.env.DATA_FILE || path.join(root, 'data', 'account.json');
 const port = Number(process.env.PORT || 4100);
 
 // A damaged file stops the start-up rather than being replaced by an empty account.
-let account = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : engine.newAccount();
+let account = fs.existsSync(file) ? { ...engine.newAccount(), ...JSON.parse(fs.readFileSync(file, 'utf8')) } : engine.newAccount();
 account.auto ??= newAuto();
 function save() {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -23,12 +25,19 @@ function save() {
 const INDICES = ['^NSEI', '^BSESN'];
 async function state() {
   const waiting = account.orders.filter((o) => o.status === 'PENDING').map((o) => o.symbol);
-  const { quotes, errors } = await market.quotes([...INDICES, ...account.watchlist, ...Object.keys(account.holdings), ...waiting]);
+  const { quotes, errors } = await market.quotes([...INDICES, ...account.watchlist, ...Object.keys(account.holdings), ...waiting,
+    ...account.alerts.filter((x) => !x.hitAt).map((x) => x.symbol)]);
   const now = Date.now();
-  const filled = engine.matchPending(account, quotes, now).length;
-  if (manage(account, quotes, now) || filled) save();
+  const changed = [
+    startDay(account, quotes, now), engine.matchPending(account, quotes, now).length > 0, startExits(account),
+    runGuards(account, quotes, now), manage(account, quotes, now), runAlerts(account, quotes, now),
+    checkDay(account, engine.summary(account, quotes).equity, now),
+  ];
+  if (changed.includes(true)) save();
   return {
-    summary: engine.summary(account, quotes), quotes, errors, watchlist: account.watchlist,
+    summary: engine.summary(account, quotes), journal: engine.journal(account), guards: account.guards,
+    alerts: account.alerts, events: account.events, dailyLimit: account.dailyLimit,
+    day: account.day?.date === engine.istDate(now) ? account.day : null, quotes, errors, watchlist: account.watchlist,
     orders: account.orders.slice(0, 200), auto: { ...account.auto, trades: account.auto.trades.slice(0, 50) },
     open: Object.values(quotes).some((q) => engine.isLive(q, now)),
   };
@@ -66,9 +75,41 @@ const routes = {
   'POST /api/orders': async (_, b) => {
     const symbol = stock(b.symbol);
     const q = await market.quote(symbol);
+    const exit = b.side === 'BUY' && b.exit ? readExit(b.exit, b.type === 'LIMIT' ? b.limit : q.price) : null;
+    if (exit && account.auto.trades.some((t) => t.symbol === symbol && t.status === 'HELD')) bad('Auto trading already manages the stop and target for this stock.');
     const order = engine.placeOrder(account, { ...b, symbol }, q, Date.now());
+    if (exit) order.exit = exit;
+    if (typeof b.note === 'string' && b.note.trim()) order.note = b.note.trim().slice(0, 300);
+    startExits(account);
     save();
     return order;
+  },
+  'GET /api/backtest': async (q) => {
+    const num = (k, max, need) => {
+      if (!q.get(k) && !need) return null;
+      const n = Number(q.get(k));
+      return n > 0 && n <= max ? n : bad('Enter percentages above zero; the stop loss must be under 100.');
+    };
+    const x = { entry: q.get('entry') === 'ALWAYS' ? 'ALWAYS' : 'TREND', stop: num('stop', 99, true), target: num('target', 1000), step: num('step', 100), move: num('move', 100) };
+    if ((x.step == null) !== (x.move == null)) bad('Fill in both trailing amounts.');
+    return backtest(await market.candles(stock(q.get('symbol'))), x) ?? bad('This stock does not have enough history.');
+  },
+  'POST /api/exit': async (_, b) => {
+    const s = stock(b.symbol), q = await market.quote(s);
+    setExit(account, s, b, q.price); save(); return {};
+  },
+  'POST /api/alert': async (_, b) => {
+    const s = stock(b.symbol), q = await market.quote(s);
+    addAlert(account, s, b.price, q); save(); return {};
+  },
+  'POST /api/alert-remove': async (_, b) => { account.alerts = account.alerts.filter((x) => x.id !== b.id); save(); return {}; },
+  'POST /api/limit': async (_, b) => {
+    if (b.amount !== null && !(Number.isFinite(b.amount) && b.amount > 0)) bad('Enter an amount above zero, or leave it empty for no limit.');
+    account.dailyLimit = b.amount; save(); return {};
+  },
+  'POST /api/note': async (_, b) => {
+    const o = account.orders.find((x) => x.id === b.id) ?? bad('Order not found.');
+    o.note = String(b.note ?? '').trim().slice(0, 300); save(); return {};
   },
   'POST /api/cancel': async (_, b) => { const o = engine.cancelOrder(account, b.id, Date.now()); save(); return o; },
   'POST /api/watch': async (_, b) => {
@@ -129,7 +170,8 @@ http.createServer(async (req, res) => {
 // Keeps limit orders and auto trades working while no browser tab is open.
 let busy = false, lastScan = 0;
 async function tick() {
-  const following = account.orders.some((o) => o.status === 'PENDING') || account.auto.trades.some((t) => t.status !== 'CLOSED');
+  const following = account.orders.some((o) => o.status === 'PENDING') || account.auto.trades.some((t) => t.status !== 'CLOSED')
+    || Object.keys(account.guards).length || account.alerts.some((x) => !x.hitAt) || (account.dailyLimit && Object.keys(account.holdings).length);
   if (busy || !(following || account.auto.mode !== 'OFF')) return;
   busy = true;
   try {

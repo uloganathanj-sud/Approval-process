@@ -1,18 +1,19 @@
 // Trades "BUY" ideas with practice money: buys at the plan price and sells by the plan.
 // FULL does it alone. CONFIRM asks before each buy; saying yes also accepts the plan's sell prices.
-import { placeOrder, cancelOrder, reservedQty, isLive, OrderError } from './engine.js';
+import { placeOrder, cancelOrder, reservedQty, isLive, istDate, OrderError } from './engine.js';
+import { newGuard, ratchet, event } from './protect.js';
 export const SLOTS = 5;
 const DAY = 86400e3;
 const FILL_DAYS = 7, HOLD_DAYS = 28; // calendar days, about 5 and 20 trading days
 
-export const newAuto = () => ({ mode: 'OFF', budget: 100000, trades: [] });
+export const newAuto = () => ({ mode: 'OFF', budget: 100000, trail: false, trades: [] });
 const active = (a) => a.auto.trades.filter((t) => t.status !== 'CLOSED');
 const close = (t, reason, now) => Object.assign(t, { status: 'CLOSED', reason, closedAt: now });
 
-export function setAuto(a, { mode, budget }, now) {
+export function setAuto(a, { mode, budget, trail = false }, now) {
   if (!['OFF', 'CONFIRM', 'FULL'].includes(mode)) throw new OrderError('Choose off, confirm or full.');
   if (!(Number.isFinite(budget) && budget >= 5000 && budget <= 1e9)) throw new OrderError('Set an amount of at least ₹5,000.');
-  Object.assign(a.auto, { mode, budget });
+  Object.assign(a.auto, { mode, budget, trail: trail === true });
   if (mode === 'OFF') for (const t of active(a)) {
     if (t.status === 'ASK') close(t, 'TURNED_OFF', now);
     else if (t.status === 'WAITING')     if (a.orders.find((o) => o.id === t.orderId)?.status === 'PENDING') { cancelOrder(a, t.orderId, now); close(t, 'TURNED_OFF', now); }
@@ -40,11 +41,18 @@ export function manage(a, quotes, now) {
     if (!held) { close(t, 'SOLD_BY_YOU', now); changed = true; continue; }
     const q = quotes[t.symbol];
     if (!q || !isLive(q, now)) continue;
-    const reason = q.price <= t.stop ? 'STOP' : q.price >= t.target ? 'TARGET' : now - t.heldAt > HOLD_DAYS * DAY ? 'TIME' : null;
+    // Trailing moves the stop up by half the starting risk each time the price gains that much.
+    if (a.auto.trail && q.price > t.stop && q.price < t.target) {
+      const step = (t.buy - (t.guard?.start ?? t.stop)) / 2;
+      t.guard ??= newGuard({ stop: t.stop, target: t.target, step, move: step }, t.buy);
+      if (ratchet(t.guard, q.price)) { t.stop = t.guard.stop; changed = true; event(a, `${t.symbol}: auto stop loss raised to ₹${t.stop.toFixed(2)}`, now); }
+    }
+    const reason = q.price <= t.stop ? (t.guard && t.stop > t.guard.start ? 'TRAIL' : 'STOP') : q.price >= t.target ? 'TARGET' : now - t.heldAt > HOLD_DAYS * DAY ? 'TIME' : null;
     const qty = Math.min(t.qty, held - reservedQty(a, t.symbol));
     if (!reason || qty < 1) continue;
     const o = placeOrder(a, { symbol: t.symbol, side: 'SELL', type: 'MARKET', qty }, q, now);
-    o.auto = true;
+    Object.assign(o, { auto: true, reason });
+    event(a, `${t.symbol}: auto sold ${qty} at ₹${o.price.toFixed(2)}`, now);
     close(Object.assign(t, { sold: o.price, pnl: o.pnl }), reason, now);
     changed = true;
   }
@@ -69,7 +77,7 @@ export function answer(a, id, yes, q, now) {
 
 // Splits the budget into equal slots and never holds the same stock twice.
 export function enter(a, ideas, quotes, now) {
-  if (a.auto.mode === 'OFF') return 0;
+  if (a.auto.mode === 'OFF' || (a.day?.halted && a.day.date === istDate(now))) return 0;
   const slice = a.auto.budget / SLOTS;
   let used = active(a).reduce((s, t) => s + t.qty * t.buy, 0), placed = 0;
   for (const i of ideas) {

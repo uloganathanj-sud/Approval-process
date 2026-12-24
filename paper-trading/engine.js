@@ -7,9 +7,12 @@ export class OrderError extends Error {}
 export function newAccount(cash = START_CASH) {
   return {
     startCash: cash, cash, realized: 0, nextId: 1, holdings: {}, orders: [],
+    guards: {}, alerts: [], events: [], dailyLimit: null, day: null,
     watchlist: ['RELIANCE.NS', 'TCS.NS', 'HDFCBANK.NS', 'INFY.NS', 'SBIN.NS'],
   };
 }
+
+export const istDate = (t) => new Date(t + 5.5 * 3600e3).toISOString().slice(0, 10);
 
 // Approximate NSE equity-delivery charges with a zero-brokerage broker.
 export function charges(side, value) {
@@ -66,6 +69,7 @@ export function placeOrder(a, { symbol, side, type, qty, limit }, quote, now) {
   if (type === 'MARKET' && !live) throw new OrderError('The market is closed. Place a limit order and it will wait for the market to open.');
 
   if (side === 'BUY') {
+    if (a.day?.halted && a.day.date === istDate(now)) throw new OrderError('Daily loss limit reached: no more buying today. You can still sell.');
     const need = buyCost(qty, type === 'LIMIT' ? limit : quote.price);
     const free = r2(a.cash - reservedCash(a));
     if (need > free) throw new OrderError(`Not enough cash: this needs ₹${need.toFixed(2)} and ₹${free.toFixed(2)} is free.`);
@@ -94,6 +98,14 @@ export function cancelOrder(a, id, now) {
   if (!o || o.status !== 'PENDING') throw new OrderError('That order is not waiting, so it cannot be cancelled.');
   Object.assign(o, { status: 'CANCELLED', cancelledAt: now });
   return o;
+}
+
+// How closed trades went: every sale counts as one trade.
+export function journal(a) {
+  const p = a.orders.filter((o) => o.pnl != null).map((o) => o.pnl);
+  const win = p.filter((x) => x > 0), loss = p.filter((x) => x <= 0);
+  const avg = (l) => (l.length ? r2(l.reduce((x, y) => x + y, 0) / l.length) : null);
+  return { trades: p.length, wins: win.length, avgWin: avg(win), avgLoss: avg(loss), best: p.length ? Math.max(...p) : null, worst: p.length ? Math.min(...p) : null };
 }
 
 export function summary(a, quotes) {
