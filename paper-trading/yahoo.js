@@ -1,5 +1,8 @@
 // Requests to, and answers from, Yahoo Finance's public endpoints (unofficial, no key needed).
+import { VIX, isOption, parseOption, optionChart } from './options.js';
 const RANGES = { '1d': '5m', '5d': '15m', '1mo': '1d', '6mo': '1d', '1y': '1d', '5y': '1wk' };
+// Longer history with the same candles, so that averages are ready at the chart's left edge.
+export const LEAD = { '1d': '5d', '5d': '1mo', '1mo': '2y', '6mo': '2y', '1y': '2y', '5y': '10y' };
 
 export const isStock = (s) => typeof s === 'string' && /^[A-Z0-9&-]{1,20}\.(NS|BO)$/.test(s);
 export const INDICES = ['^NSEI', '^BSESN', '^NSEBANK', '^CNXIT'];
@@ -17,6 +20,9 @@ export const COMMODITIES = {
 export const isCommodity = (s) => Object.prototype.hasOwnProperty.call(COMMODITIES, s);
 export const RUPEES = 'INR=X';
 export const sourceOf = (s) => (isCommodity(s) ? COMMODITIES[s].source : s);
+// The Yahoo charts a symbol is made from, and the making of it.
+export const sourcesOf = (s) => (isCommodity(s) ? [sourceOf(s), RUPEES] : isOption(s) ? [parseOption(s).index, VIX] : [s]);
+export const derive = (s, [a, b]) => (isCommodity(s) ? chartInRupees(a, b, s) : isOption(s) ? optionChart(s, a, b) : a);
 
 // The rupee rate at each time: the last one known by then.
 function rateAt(points) {
@@ -30,7 +36,7 @@ export function chartInRupees(c, fx, symbol) {
   const prevRate = fx.quote.prev ?? fx.quote.price;
   return {
     quote: { symbol, name, price: r2(c.quote.price * times * fx.quote.price), prev: c.quote.prev == null ? null : r2(c.quote.prev * times * prevRate), time: c.quote.time },
-    points: c.points.map(([t, ...p]) => { const k = rate(t) * times; return [t, ...p.map((n) => r2(n * k))]; }),
+    points: c.points.map(([t, o, h, l, close, v]) => { const k = rate(t) * times; return [t, ...[o, h, l, close].map((n) => r2(n * k)), v ?? 0]; }),
   };
 }
 export function candlesInRupees(list, fx, symbol) {
@@ -38,9 +44,11 @@ export function candlesInRupees(list, fx, symbol) {
   return list.map((d) => { const k = rate(d.t) * times; return { t: d.t, o: r2(d.o * k), h: r2(d.h * k), l: r2(d.l * k), c: r2(d.c * k) }; });
 }
 
+// A range ending in "+" asks for its longer history.
 export function chartPath(symbol, range) {
-  if (!RANGES[range]) throw new Error('Unknown range');
-  return `/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=${RANGES[range]}`;
+  const base = range.replace('+', '');
+  if (!RANGES[base]) throw new Error('Unknown range');
+  return `/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range === base ? base : LEAD[base]}&interval=${RANGES[base]}`;
 }
 export const candlesPath = (symbol) => `/v8/finance/chart/${encodeURIComponent(symbol)}?range=5y&interval=1d`;
 // Today's five-minute prices of up to 20 stocks in one answer.
@@ -69,7 +77,7 @@ export function readChart(body, symbol, range) {
   const prev = m.previousClose ?? (range === '1d' ? m.chartPreviousClose : null) ?? null;
   return {
     quote: { symbol, name: m.longName || m.shortName || symbol, price: m.regularMarketPrice, prev, time: m.regularMarketTime * 1000 },
-    points: (r.timestamp ?? []).map((t, i) => [t * 1000, k.open?.[i], k.high?.[i], k.low?.[i], k.close?.[i]]).filter((p) => p.every(Number.isFinite)),
+    points: (r.timestamp ?? []).map((t, i) => [t * 1000, k.open?.[i], k.high?.[i], k.low?.[i], k.close?.[i], k.volume?.[i] ?? 0]).filter((p) => p.every(Number.isFinite)),
   };
 }
 

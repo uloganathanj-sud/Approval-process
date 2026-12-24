@@ -6,9 +6,11 @@ import * as engine from './engine.js';
 import { INDICES, COMMODITIES, isStock, isIndex, isCommodity } from './yahoo.js';
 import { analyse, overall, rank } from './analysis.js';
 import { newAuto, setAuto, answer, manage, enter } from './auto.js';
-import { readExit, setExit, startExits, runGuards, addAlert, runAlerts, startDay, checkDay } from './protect.js';
+import { event, readExit, setExit, startExits, runGuards, addAlert, runAlerts, startDay, checkDay } from './protect.js';
 import { NIFTY500 } from './nifty500.js';
 import { strongest, choose, keep, unsettled, settle, score } from './today.js';
+import { ROOTS, VIX, parseOption, isOption, expiries, chain, optionName, optionPrice } from './options.js';
+import { indicators } from './indicators.js';
 import { backtest } from './backtest.js';
 
 let account, store = () => {};
@@ -20,7 +22,24 @@ export function open(saved, onSave) {
 }
 
 const GOODS = Object.keys(COMMODITIES);
+// Options past their last day are settled at the index's close on that day.
+async function endOptions(now) {
+  const mine = [...new Set([...Object.keys(account.holdings), ...account.orders.filter((o) => o.status === 'PENDING').map((o) => o.symbol), ...account.alerts.map((x) => x.symbol)])];
+  for (const s of mine.filter((x) => isOption(x) && now > parseOption(x).ends + 10 * 60e3)) {
+    const o = parseOption(s);
+    try {
+      const { points } = await market.chart(o.index, now - o.ends > 25 * 86400e3 ? '1y' : '1mo');
+      const end = points.find((p) => engine.istDate(p[0]) === o.day);
+      if (!end) continue;
+      const done = engine.expire(account, s, optionPrice(o, end[4], 0, o.ends), now);
+      if (done) event(account, `${optionName(o)}: ended at ₹${done.price.toFixed(2)} (${done.pnl >= 0 ? 'profit' : 'loss'} ₹${Math.abs(done.pnl).toFixed(2)})`, now);
+      save();
+    } catch { /* No index price just now: tried again next time. */ }
+  }
+}
+
 export async function state(all = true) {
+  await endOptions(Date.now());
   const waiting = account.orders.filter((o) => o.status === 'PENDING').map((o) => o.symbol);
   const { quotes, errors } = await market.quotes([...(all ? [...INDICES, ...GOODS, ...account.watchlist] : []), ...Object.keys(account.holdings), ...waiting,
     ...account.alerts.filter((x) => !x.hitAt).map((x) => x.symbol)]);
@@ -90,7 +109,10 @@ export async function act(list) {
 
 const bad = (msg) => { throw new engine.OrderError(msg); };
 const stock = (s) => (isStock(s) ? s : bad('Choose an NSE or BSE stock.'));
-const tradable = (s) => (isCommodity(s) ? s : stock(s));
+const tradable = (s) => {
+  if (!isOption(s)) return isCommodity(s) ? s : stock(s);
+  return Date.now() < parseOption(s).ends ? s : bad('This option has ended.');
+};
 
 export const routes = {
   'GET /api/state': async () => state(),
@@ -99,10 +121,25 @@ export const routes = {
   'GET /api/search': async (q) => (q.get('q')?.trim() ? market.search(q.get('q').trim().slice(0, 50)) : []),
   'GET /api/chart': async (q) => {
     const s = q.get('symbol');
-    return market.chart(isIndex(s) ? s : tradable(s), q.get('range') || '1d');
+    const symbol = isIndex(s) ? s : tradable(s), range = q.get('range') || '1d';
+    const data = await market.chart(symbol, range);
+    if (!q.get('ind')) return data;
+    let lead = [];
+    try { lead = (await market.chart(symbol, range + '+')).points; } catch { /* The lines then start later on the chart. */ }
+    return { ...data, ind: indicators(data.points, lead, range === '1d' || range === '5d') };
+  },
+  'GET /api/options': async (q) => {
+    const root = q.get('root') === 'BANKNIFTY' ? 'BANKNIFTY' : 'NIFTY', dates = expiries(root, Date.now());
+    const day = dates.includes(q.get('day')) ? q.get('day') : dates[0];
+    const { quotes, errors } = await market.quotes([ROOTS[root].index, VIX]), i = quotes[ROOTS[root].index], v = quotes[VIX];
+    if (!i || !v) throw new Error(Object.values(errors)[0]);
+    return { root, day, dates, spot: i.price, vix: v.price, ...chain(root, day, i.price, v.price, i.time) };
   },
   'POST /api/orders': async (_, b) => {
     const symbol = tradable(b.symbol);
+    const o = parseOption(symbol);
+    if (o && b.qty % o.lot) bad(`Options trade in lots of ${o.lot}.`);
+    if (o && b.side === 'BUY' && !expiries(o.root, Date.now()).includes(o.day)) bad('That expiry date is not offered.');
     const q = await market.quote(symbol);
     const exit = b.side === 'BUY' && b.exit ? readExit(b.exit, b.type === 'LIMIT' ? b.limit : q.price) : null;
     if (exit && account.auto.trades.some((t) => t.symbol === symbol && t.status === 'HELD')) bad('Auto trading already manages the stop and target for this stock.');
@@ -121,6 +158,7 @@ export const routes = {
     };
     const x = { entry: q.get('entry') === 'ALWAYS' ? 'ALWAYS' : 'TREND', stop: num('stop', 99, true), target: num('target', 1000), step: num('step', 100), move: num('move', 100) };
     if ((x.step == null) !== (x.move == null)) bad('Fill in both trailing amounts.');
+    if (isOption(q.get('symbol'))) bad('Backtests are not available for options.');
     return backtest(await market.candles(isIndex(q.get('symbol')) ? q.get('symbol') : tradable(q.get('symbol'))), x) ?? bad('This stock does not have enough history.');
   },
   'POST /api/exit': async (_, b) => {

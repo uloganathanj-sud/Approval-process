@@ -1,6 +1,6 @@
 // Market data for the Node server. gas/market.js offers the same functions inside Google Apps Script.
 // To use a broker feed instead, replace both with ones that return the same shapes.
-import { isCommodity, sourceOf, RUPEES, chartInRupees, candlesInRupees, chartPath, candlesPath, companyPath, searchPath, sparkPath, readSpark, inTwenties, readChart, readCandles, readCompany, readSearch } from './yahoo.js';
+import { isCommodity, sourceOf, sourcesOf, derive, RUPEES, candlesInRupees, chartPath, candlesPath, companyPath, searchPath, sparkPath, readSpark, inTwenties, readChart, readCandles, readCompany, readSearch } from './yahoo.js';
 const BASE = process.env.YAHOO_BASE || 'https://query1.finance.yahoo.com';
 
 async function get(path) {
@@ -22,9 +22,7 @@ function remember(key, ms, load) {
 const rawChart = (symbol, range = '1d') =>
   remember(`${symbol}|${range}`, 10e3, async () => readChart(await get(chartPath(symbol, range)), symbol, range));
 export async function chart(symbol, range = '1d') {
-  if (!isCommodity(symbol)) return rawChart(symbol, range);
-  const [c, fx] = await Promise.all([rawChart(sourceOf(symbol), range), rawChart(RUPEES, range)]);
-  return chartInRupees(c, fx, symbol);
+  return derive(symbol, await Promise.all(sourcesOf(symbol).map((s) => rawChart(s, range))));
 }
 const rawCandles = (symbol) => remember(`${symbol}|candles`, 30 * 60e3, async () => readCandles(await get(candlesPath(symbol)), symbol));
 export async function candles(symbol) {

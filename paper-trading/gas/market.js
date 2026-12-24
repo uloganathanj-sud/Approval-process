@@ -1,6 +1,6 @@
 // Market data inside Google Apps Script. Same functions as ../market.js, without promises.
 /* global UrlFetchApp, CacheService */
-import { isCommodity, sourceOf, RUPEES, chartInRupees, candlesInRupees, chartPath, candlesPath, companyPath, searchPath, sparkPath, readSpark, inTwenties, readChart, readCandles, readCompany, readSearch } from '../yahoo.js';
+import { isCommodity, sourceOf, sourcesOf, derive, RUPEES, candlesInRupees, chartPath, candlesPath, companyPath, searchPath, sparkPath, readSpark, inTwenties, readChart, readCandles, readCompany, readSearch } from '../yahoo.js';
 const BASE = 'https://query1.finance.yahoo.com';
 
 // Fetches many paths together. Each answer is { body } or { error }.
@@ -24,8 +24,7 @@ function get(path) {
 
 const rawChart = (symbol, range) => readChart(get(chartPath(symbol, range)), symbol, range);
 const rawCandles = (symbol) => readCandles(get(candlesPath(symbol)), symbol);
-export const chart = (symbol, range = '1d') => (isCommodity(symbol)
-  ? chartInRupees(rawChart(sourceOf(symbol), range), rawChart(RUPEES, range), symbol) : rawChart(symbol, range));
+export const chart = (symbol, range = '1d') => derive(symbol, sourcesOf(symbol).map((s) => rawChart(s, range)));
 export const candles = (symbol) => (isCommodity(symbol)
   ? candlesInRupees(rawCandles(sourceOf(symbol)), rawCandles(RUPEES), symbol) : rawCandles(symbol));
 export const search = (q) => readSearch(get(searchPath(q)));
@@ -36,16 +35,14 @@ export function quotes(symbols) {
   const cache = CacheService.getScriptCache(), hits = cache.getAll(all.map((s) => `q|${s}`));
   for (const s of all) if (hits[`q|${s}`]) out[s] = JSON.parse(hits[`q|${s}`]);
   const need = all.filter((s) => !out[s]);
-  const paths = need.map((s) => chartPath(sourceOf(s), '1d'));
-  if (need.some(isCommodity)) paths.push(chartPath(RUPEES, '1d'));
-  const got = getAll(paths), fx = got[need.length];
-  need.forEach((s, i) => {
-    const r = got[i];
+  const raw = [...new Set(need.flatMap(sourcesOf))], got = {};
+  getAll(raw.map((s) => chartPath(s, '1d'))).forEach((r, i) => { got[raw[i]] = r; });
+  need.forEach((s) => {
     try {
-      if (r.error) throw new Error(r.error);
-      const c = readChart(r.body, sourceOf(s), '1d');
-      if (isCommodity(s) && fx.error) throw new Error(fx.error);
-      out[s] = (isCommodity(s) ? chartInRupees(c, readChart(fx.body, RUPEES, '1d'), s) : c).quote;
+      out[s] = derive(s, sourcesOf(s).map((x) => {
+        if (got[x].error) throw new Error(got[x].error);
+        return readChart(got[x].body, x, '1d');
+      })).quote;
       fresh[`q|${s}`] = JSON.stringify(out[s]);
     } catch (e) { errors[s] = e.message; }
   });

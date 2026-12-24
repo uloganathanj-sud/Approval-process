@@ -23,6 +23,10 @@ export function charges(side, value, symbol) {
     const fees = Math.min(20, value * 0.0003) + value * 0.000022;
     return r2(fees * 1.18 + (side === 'SELL' ? value * 0.0001 : value * 0.00002));
   }
+  if (typeof symbol === 'string' && symbol.endsWith('.FO')) { // index options: ₹20 an order, tax on the sale
+    const fees = 20 + value * 0.0003513;
+    return r2(fees * 1.18 + (side === 'SELL' ? value * 0.0015 : value * 0.00003));
+  }
   const stt = value * 0.001;
   const exchange = value * 0.0000297;
   const sebi = value * 0.000001;
@@ -87,6 +91,21 @@ export function placeOrder(a, { symbol, side, type, qty, limit }, quote, now) {
   const order = { id: a.nextId++, symbol, side, type, qty, limit: type === 'LIMIT' ? limit : null, status: 'PENDING', createdAt: now };
   a.orders.unshift(order);
   if (type === 'MARKET' || (live && crosses(order, quote.price))) fill(a, order, quote.price, now);
+  return order;
+}
+
+// An option that has ended pays what it is worth, often nothing.
+export function expire(a, symbol, price, now) {
+  for (const o of pending(a)) if (o.symbol === symbol) cancelOrder(a, o.id, now);
+  delete a.guards[symbol];
+  a.alerts = a.alerts.filter((x) => x.symbol !== symbol);
+  const qty = a.holdings[symbol]?.qty;
+  if (!qty) return null;
+  const order = { id: a.nextId++, symbol, side: 'SELL', type: 'EXPIRY', qty, limit: null, status: 'PENDING', createdAt: now, reason: 'EXPIRED' };
+  a.orders.unshift(order);
+  fill(a, order, price, now);
+  order.pnl = r2(order.pnl + order.fee); // no charges when it simply ends
+  a.realized = r2(a.realized + order.fee); a.cash = r2(a.cash + order.fee); order.fee = 0;
   return order;
 }
 

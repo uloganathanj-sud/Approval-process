@@ -8,7 +8,7 @@ Practise buying and selling NSE / BSE stocks and commodities with ₹10,00,000 o
 
 Needs Node 20 or newer; there is nothing to install. The account is saved in `data/account.json`.
 
-- **Orders:** market and limit, buy and sell, whole shares, delivery only (no short selling, intraday leverage, F&O).
+- **Orders:** market and limit, buy and sell, whole shares, delivery only (no short selling or intraday leverage).
 - **Limit orders** are checked about every 20 seconds while the server runs and fill at the latest price. A price touched between checks can be missed.
 - **Market hours:** orders fill 09:15-15:30 IST on weekdays, and only if the stock traded in the last 20 minutes, which also covers holidays.
 - **Commodities** (gold, silver, crude oil, natural gas, copper) trade 09:00-23:30 IST. MCX has no free feed, so these are world futures prices turned into rupees. MCX prices include import duty and differ. There are no lots, margin or expiry; the source moves to the next month's contract by itself, and the price can jump then.
@@ -37,6 +37,18 @@ Looks at NSE's Nifty 500 (`nifty500.js`) and lists up to 10 stocks that are amon
 - **Tested on 60 days (28 Sep to 24 Dec 2026):** buying at 10:15 and selling at 15:20 made money in 45% of 413 picks, -0.08% each on average after 0.1% costs. Any stock at random: 41%, -0.17%. So this is for practice, not a signal, and auto trading does not use it.
 - **Search for something better:** simple rules and a learned model used only the first 39 days, then were checked on the last 20. The simple rules made money on 42-49% of their picks there, and the rule above on 46-52% depending on the hour. Picks the model called at least 65% sure came true 59% of the time, but fell on only 5 days, 4 of them losing. It was never 80% sure of a rise by the close.
 - **Live score:** the first list between 09:45 and 14:00 each day is saved unchanged and compared with the price at about 15:15.
+
+## Options (F&O)
+
+Nifty (weekly) and Bank Nifty (monthly) calls and puts can be bought and sold on in whole lots, up to about 40 days ahead. There are no futures and no option writing, since both need margin.
+
+- **Prices are estimates, not NSE's.** There is no free live feed, so `options.js` works them out from the live index and India VIX. The fit used NSE closing prices from Dec 2025 to Aug 2026. On the 100 days after that, for strikes within 1.5% of the index, half the estimates were within about 13% of NSE's close with 3 to 7 days left, 8% with 8 to 40 days, and 20% in the last 2 days, where some were far off.
+- **At expiry** a held option is settled at the index's close that day, without charges. `HOLIDAYS` in `options.js` moves expiry dates and needs NSE's 2027 list.
+- **Open interest as a signal:** put-call ratio, max pain, open-interest changes and two learned models were tested on NSE's daily files. On the 96 days they had not seen, both models had the next day's Nifty direction right 49% of the time, so nothing here uses them.
+
+## Chart indicators
+
+The button under the chart turns these on and off: SMA 20/50/200, EMA 9/21, Bollinger Bands (20, 2), VWAP (1D and 5D only), Supertrend (10, 3), volume, RSI 14, MACD (12, 26, 9), Stochastic (14, 3, 3) and ADX 14. The choice is remembered. Move over the chart to read the values at any candle. The calculations are in `indicators.js`; they do not place orders.
 
 ## Auto trading (practice money)
 
