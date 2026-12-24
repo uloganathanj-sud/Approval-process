@@ -19,22 +19,28 @@ import java.util.TimeZone;
 public class WatchService extends Service {
     private static final String CHANNEL = "watch";
     private static final long EVERY = 20000;
-    private static boolean running;
+    static final String WAKE = "app.papertrading.WAKE";
+    private static WatchService running;
 
     static boolean wanted(Context c) { return c.getSharedPreferences("watch", MODE_PRIVATE).getBoolean("on", false); }
 
     static void want(Context c, boolean on) {
         if (on != wanted(c)) c.getSharedPreferences("watch", MODE_PRIVATE).edit().putBoolean("on", on).apply();
-        if (on) startIfNeeded(c); else if (running) c.stopService(new Intent(c, WatchService.class));
+        if (on) startIfNeeded(c); else if (running != null) c.stopService(new Intent(c, WatchService.class));
     }
 
     static void startIfNeeded(Context c) {
-        if (running || !wanted(c)) return;
+        if (running != null || !wanted(c)) return;
         try {
             c.startForegroundService(new Intent(c, WatchService.class));
         } catch (IllegalStateException e) {
             // Android refuses this while the app is in the background; the next time it is opened starts it.
         }
+    }
+
+    /** The market is opening: carry on in the running service, or start it. */
+    static void wake(Context c) {
+        if (running != null) running.loop.run(); else startIfNeeded(c);
     }
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -48,7 +54,7 @@ public class WatchService extends Service {
                 Engine.get(WatchService.this).tick();
                 handler.postDelayed(this, EVERY);
             } else {
-                PendingIntent wake = PendingIntent.getForegroundService(WatchService.this, 0, new Intent(WatchService.this, WatchService.class), PendingIntent.FLAG_IMMUTABLE);
+                PendingIntent wake = PendingIntent.getBroadcast(WatchService.this, 0, new Intent(WatchService.this, BootReceiver.class).setAction(WAKE), PendingIntent.FLAG_IMMUTABLE);
                 getSystemService(AlarmManager.class).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + untilOpen(), wake);
             }
         }
@@ -75,7 +81,7 @@ public class WatchService extends Service {
 
     @Override public void onCreate() {
         super.onCreate();
-        running = true;
+        running = this;
         awake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "papertrading:watch");
         awake.setReferenceCounted(false);
         getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel(CHANNEL, "பின்னணியில் கவனிப்பு", NotificationManager.IMPORTANCE_LOW));
@@ -98,7 +104,7 @@ public class WatchService extends Service {
     }
 
     @Override public void onDestroy() {
-        running = false;
+        running = null;
         handler.removeCallbacks(loop);
         if (awake.isHeld()) awake.release();
         super.onDestroy();
