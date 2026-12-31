@@ -52,9 +52,11 @@ http.createServer(async (req, res) => {
 // Keeps limit orders, stops and auto trades working while no browser tab is open.
 let busy = false;
 async function tick() {
-  if (busy || !app.following()) return;
+  if (busy) return;
   busy = true;
   try {
+    if (app.news()) await app.pcr();
+    if (!app.following()) return;
     await app.state(false);
     if (app.scanDue() && (await app.state()).open) await app.act((await app.ideas()).list);
   } catch (e) { console.error(e); } finally { busy = false; }

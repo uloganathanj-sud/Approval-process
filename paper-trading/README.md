@@ -66,6 +66,8 @@ Nifty (weekly) and Bank Nifty (monthly) calls and puts can be bought and sold on
 
 - **Prices are estimates, not NSE's.** There is no free live feed, so `options.js` works them out from the live index and India VIX. The fit used NSE closing prices from Dec 2025 to Aug 2026. On the 100 days after that, for strikes within 1.5% of the index, half the estimates were within about 13% of NSE's close with 3 to 7 days left, 8% with 8 to 40 days, and 20% in the last 2 days, where some were far off.
 - **At expiry** a held option is settled at the index's close that day, without charges. `HOLIDAYS` in `options.js` moves expiry dates and needs NSE's 2027 list.
+- **Signals and rules tab** (`pcr.js`): put-call ratio, contracts added, strikes with the most open Calls and Puts, max pain, India VIX and foreign institutions' index futures, for Nifty and Bank Nifty. Each shows its usual rule and how that rule did over 253 days to 31 Dec 2026. Only VIX held up, and it tells the size of the next move, not the direction. The figures come from NSE's files, published at about 7:30 pm; they are not live. `pcr-history.js` holds the days before the app first fetched any.
+- **Evening PCR notification:** sent once the day's file is out; on the phone `NewsService` looks about once an hour. It can be turned off on the same tab. Sensex is not covered, because BSE's files were not reachable when this was built.
 - **Open interest as a signal:** put-call ratio, max pain, open-interest changes and two learned models were tested on NSE's daily files. On the 96 days they had not seen, both models had the next day's Nifty direction right 49% of the time, so nothing here uses them.
 
 ## Look and full-screen chart

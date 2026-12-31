@@ -20,6 +20,8 @@ function after() {
     news.reverse().forEach((e) => Android.notify(e.text));
   }
   Android.watch(app.following(), app.late());
+  const n = app.newsState();
+  Android.news(n.on, n.day);
 }
 
 window.paperApi = async (name, query, body) => {
@@ -28,6 +30,14 @@ window.paperApi = async (name, query, body) => {
   } catch (e) {
     throw e instanceof OrderError ? e : new Error(`Could not get market data: ${e.message}`);
   } finally { after(); if (name === 'POST /api/auto') window.paperTick(); }
+};
+
+// The phone asks for this in the evening, with the screen off too; see NewsService.java.
+let asking = false;
+window.paperNews = async () => {
+  if (asking) return;
+  asking = true;
+  try { if (app.news()) await app.pcr(); } catch (e) { console.error(e); } finally { asking = false; after(); Android.newsDone(); }
 };
 
 let started = 0;

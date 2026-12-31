@@ -1,12 +1,31 @@
 // Market data for the Node server. gas/market.js offers the same functions inside Google Apps Script.
 // To use a broker feed instead, replace both with ones that return the same shapes.
 import { isStock, isCommodity, sourceOf, sourcesOf, derive, chartPath, candlesPath, companyPath, searchPath, sparkPath, readSpark, inTwenties, readChart, readCandles, readCompany, readSearch, bringUp, dayKey } from './yahoo.js';
+const NSE = 'https://nsearchives.nseindia.com';
 const BASE = process.env.YAHOO_BASE || 'https://query1.finance.yahoo.com';
 
 async function get(path) {
   const res = await fetch(BASE + path, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(10e3) });
   if (!res.ok) throw new Error(`Market data returned HTTP ${res.status}`);
   return res.json();
+}
+
+// One of NSE's daily files as text, or null when there is none for that day. The phone unpacks zips itself.
+export async function nseFile(path) {
+  const res = await fetch(NSE + path, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(30e3) });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`NSE returned HTTP ${res.status}`);
+  return res.unpacked || !path.endsWith('.zip') ? res.text() : unzip(await res.arrayBuffer());
+}
+// Reads the one file in a zip.
+async function unzip(buffer) {
+  const v = new DataView(buffer);
+  let end = v.byteLength - 22;
+  while (end >= 0 && v.getUint32(end, true) !== 0x06054b50) end--;
+  if (end < 0) throw new Error('NSE sent an unreadable file');
+  const dir = v.getUint32(end + 16, true), size = v.getUint32(dir + 20, true), at = v.getUint32(dir + 42, true);
+  const from = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true);
+  return new Response(new Blob([buffer.slice(from, from + size)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
 }
 
 const cache = new Map();

@@ -28,20 +28,25 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.zip.ZipInputStream;
 import org.json.JSONObject;
 
 /** The one web view that holds the app. The screen borrows it; the watch service keeps it running without a screen. */
 final class Engine {
     private static final String SOURCE = "https://query1.finance.yahoo.com/";
+    private static final String OPTIONS = "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_";
+    private static final String TRADERS = "https://nsearchives.nseindia.com/content/nsccl/fao_participant_oi_";
     private static final String ALERTS = "alerts";
     private static Engine engine;
 
@@ -112,6 +117,8 @@ final class Engine {
         });
     }
 
+    void news() { web.evaluateJavascript("window.paperNews && window.paperNews()", null); }
+
     void tick() { web.evaluateJavascript("window.paperTick && window.paperTick()", null); }
 
     private String fetch(String address) throws IOException {
@@ -123,6 +130,7 @@ final class Engine {
             int code = c.getResponseCode();
             if (code != 200) return code + "|";
             InputStream in = c.getInputStream();
+            if (address.startsWith(OPTIONS)) return "200|" + indexOptions(in);
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buffer = new byte[16384];
             for (int n; (n = in.read(buffer)) > 0;) out.write(buffer, 0, n);
@@ -132,6 +140,16 @@ final class Engine {
         }
     }
 
+    /** Unpacks NSE's file of the day, keeping the headings and the index options: a sixth of its 6 MB. */
+    private static String indexOptions(InputStream in) throws IOException {
+        ZipInputStream zip = new ZipInputStream(in);
+        if (zip.getNextEntry() == null) throw new IOException("NSE sent an unreadable file");
+        BufferedReader lines = new BufferedReader(new InputStreamReader(zip, "UTF-8"));
+        StringBuilder out = new StringBuilder(String.valueOf(lines.readLine()));
+        for (String l; (l = lines.readLine()) != null;) if (l.contains(",IDO,")) out.append('\n').append(l);
+        return out.toString();
+    }
+
     /** What the page may ask of the phone. These run on a web view thread. */
     private final class Bridge {
         @JavascriptInterface public void get(final int id, final String address) {
@@ -139,7 +157,7 @@ final class Engine {
                 @Override public void run() {
                     String answer;
                     try {
-                        answer = address.startsWith(SOURCE) ? fetch(address) : "0|Address not allowed";
+                        answer = address.startsWith(SOURCE) || address.startsWith(OPTIONS) || address.startsWith(TRADERS) ? fetch(address) : "0|Address not allowed";
                     } catch (Exception e) {
                         answer = "0|" + (e.getMessage() == null ? e.toString() : e.getMessage());
                     }
@@ -181,6 +199,13 @@ final class Engine {
             Notification n = new Notification.Builder(app, ALERTS).setSmallIcon(R.drawable.notify).setContentTitle("Paper Trading")
                 .setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text)).setContentIntent(open).setAutoCancel(true).build();
             app.getSystemService(NotificationManager.class).notify(nextNote++, n);
+        }
+
+        /** Whether to look for the day's option figures in the evening, and the last day already held. */
+        @JavascriptInterface public void news(boolean on, String day) { NewsService.want(app, on, day); }
+
+        @JavascriptInterface public void newsDone() {
+            main.post(new Runnable() { @Override public void run() { NewsService.done(); } });
         }
 
         /** Says whether there is an order, stop, alert or auto trade to follow with the screen off. */

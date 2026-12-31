@@ -287,6 +287,13 @@ var App = (() => {
     if (r.error) throw new Error(r.error);
     return r.body;
   }
+  function nseFile(path) {
+    const r = UrlFetchApp.fetch("https://nsearchives.nseindia.com" + path, { muteHttpExceptions: true, headers: { "User-Agent": "Mozilla/5.0" } });
+    if (r.getResponseCode() === 404) return null;
+    if (r.getResponseCode() !== 200) throw new Error(`NSE returned HTTP ${r.getResponseCode()}`);
+    if (!path.endsWith(".zip")) return r.getContentText();
+    return Utilities.unzip(r.getBlob().setContentType("application/zip"))[0].getDataAsString();
+  }
   var rawChart = (symbol, range2) => readChart(get(chartPath(symbol, range2)), symbol, range2);
   var rawCandles = (symbol) => readCandles(get(candlesPath(symbol)), symbol);
   var chart = (symbol, range2 = "1d") => derive(symbol, sourcesOf(symbol).map((s) => rawChart(s, range2)));
@@ -420,9 +427,9 @@ var App = (() => {
   }, 0));
   var reservedQty = (a, symbol) => pending(a).filter((o) => o.side === "SELL" && o.symbol === symbol).reduce((s, o) => s + o.qty, 0);
   function isLive(quote2, now) {
-    const ist = new Date(now + 5.5 * 36e5);
-    const mins = ist.getUTCHours() * 60 + ist.getUTCMinutes();
-    const weekday = ist.getUTCDay() >= 1 && ist.getUTCDay() <= 5;
+    const ist2 = new Date(now + 5.5 * 36e5);
+    const mins = ist2.getUTCHours() * 60 + ist2.getUTCMinutes();
+    const weekday = ist2.getUTCDay() >= 1 && ist2.getUTCDay() <= 5;
     return weekday && (isMcx(quote2.symbol) ? mins >= 540 && mins < 1410 : mins >= 555 && mins < 930) && now - quote2.time < 20 * 6e4;
   }
   function fill(a, order, price, now, k = 1) {
@@ -1051,10 +1058,10 @@ ZYDUSWELL ECLERX
         dir.push(null);
         return;
       }
-      const mid = (x[2] + x[3]) / 2, before = p[i - 1][4], hi = mid + k * atr[i], lo = mid - k * atr[i];
+      const mid = (x[2] + x[3]) / 2, before2 = p[i - 1][4], hi = mid + k * atr[i], lo = mid - k * atr[i];
       const oldUp = up, oldDown = down;
-      up = oldUp == null || hi < oldUp || before > oldUp ? hi : oldUp;
-      down = oldDown == null || lo > oldDown || before < oldDown ? lo : oldDown;
+      up = oldUp == null || hi < oldUp || before2 > oldUp ? hi : oldUp;
+      down = oldDown == null || lo > oldDown || before2 < oldDown ? lo : oldDown;
       if (oldUp != null) d = d < 0 && x[4] > oldUp ? 1 : d > 0 && x[4] < oldDown ? -1 : d;
       line.push(d > 0 ? down : up);
       dir.push(d);
@@ -1283,6 +1290,159 @@ ASHIANA RESPONIND GOPAL RAYMONDLSL LCCPROJECT ELECTCAST JASH ELLEN LUXIND AHLUCO
 KIRLOSIND ANUP MAHLOG
 `.trim().split(/\s+/).map((s) => s + ".NS");
 
+  // pcr-history.js
+  var PCR_HISTORY = [
+    { day: "2026-09-24", fii: 11, NIFTY: [0.807, 1.035, 23063.1, 24e3, 22e3, 23300, 86860850, 14493660, "2026-09-29"], BANKNIFTY: [0.77, 0.918, 55438.5, 57500, 57500, 56500, 4670550, 145740, "2026-09-29"] },
+    { day: "2026-09-25", fii: 11.4, NIFTY: [0.968, 0.807, 23140.5, 24e3, 23e3, 23250, -7196420, 46413970, "2026-09-29"], BANKNIFTY: [0.812, 0.77, 55580.4, 57500, 57500, 56500, 41370, 1224180, "2026-09-29"] },
+    { day: "2026-09-28", fii: 12.2, NIFTY: [0.71, 0.968, 22780.25, 23e3, 22e3, 22950, 110433405, -5119420, "2026-09-29"], BANKNIFTY: [0.739, 0.812, 54471.65, 57500, 54e3, 55500, 3340680, 425940, "2026-09-29"] },
+    { day: "2026-09-29", fii: 8.6, NIFTY: [0.907, 0.921, 22716.2, 23500, 22e3, 22800, 51995340, 45005650, "2026-10-06"], BANKNIFTY: [0.806, 0.866, 54259.95, 56e3, 58e3, 56e3, 3286740, 2051160, "2026-10-27"] },
+    { day: "2026-09-30", fii: 8.6, NIFTY: [0.788, 0.907, 22620.45, 23e3, 22e3, 22700, 80051745, 39245520, "2026-10-06"], BANKNIFTY: [0.814, 0.806, 54633.05, 58e3, 58e3, 56e3, 2017740, 1751940, "2026-10-27"] },
+    { day: "2026-10-01", fii: 8, NIFTY: [0.773, 0.788, 22421.95, 23e3, 22e3, 22550, 55331450, 38606090, "2026-10-06"], BANKNIFTY: [0.81, 0.814, 54450.75, 58e3, 58e3, 56e3, 1182810, 887070, "2026-10-27"] },
+    { day: "2026-10-05", fii: 8.1, NIFTY: [0.937, 0.773, 22555.75, 23e3, 21500, 22550, 19235930, 72985805, "2026-10-06"], BANKNIFTY: [0.828, 0.81, 54714.1, 58e3, 58e3, 56e3, 442260, 665610, "2026-10-27"] },
+    { day: "2026-10-06", fii: 8.5, NIFTY: [1.056, 0.99, 22776.1, 24e3, 21500, 22700, 31414595, 43636190, "2026-10-13"], BANKNIFTY: [0.869, 0.828, 55128.4, 58e3, 55e3, 56e3, -62790, 645210, "2026-10-27"] },
+    { day: "2026-10-07", fii: 9.2, NIFTY: [0.886, 1.056, 22603.05, 23e3, 21500, 22650, 73898820, 33257590, "2026-10-13"], BANKNIFTY: [0.889, 0.869, 55055.55, 58e3, 55e3, 55900, 599820, 869610, "2026-10-27"] },
+    { day: "2026-10-08", fii: 8.5, NIFTY: [0.726, 0.886, 22231.8, 23e3, 21e3, 22400, 108674140, 36946885, "2026-10-13"], BANKNIFTY: [0.841, 0.889, 54515.05, 56e3, 55e3, 55500, 726180, -220230, "2026-10-27"] },
+    { day: "2026-10-09", fii: 9.6, NIFTY: [1.139, 0.726, 22520.45, 23e3, 22500, 22500, -62797330, 81881840, "2026-10-13"], BANKNIFTY: [0.936, 0.841, 55256.65, 56e3, 55e3, 55700, -521100, 1239630, "2026-10-27"] },
+    { day: "2026-10-12", fii: 9, NIFTY: [0.727, 1.139, 22363.35, 22600, 22e3, 22400, 125713020, -35927810, "2026-10-13"], BANKNIFTY: [0.873, 0.936, 54918, 56e3, 55e3, 55500, 1220970, -45660, "2026-10-27"] },
+    { day: "2026-10-13", fii: 9.8, NIFTY: [1.164, 0.927, 22721.95, 23e3, 22500, 22700, 24736005, 70603825, "2026-10-19"], BANKNIFTY: [1.009, 0.873, 55481.05, 58e3, 55e3, 55600, -1402950, 1162500, "2026-10-27"] },
+    { day: "2026-10-14", fii: 9.4, NIFTY: [0.906, 1.164, 22622.7, 23e3, 22e3, 22600, 80448145, 21122470, "2026-10-19"], BANKNIFTY: [0.942, 1.009, 55316, 56e3, 55e3, 55500, 561420, -658680, "2026-10-27"] },
+    { day: "2026-10-15", fii: 10.8, NIFTY: [1.366, 0.906, 22997.35, 24e3, 22500, 22900, -19881970, 102163980, "2026-10-19"], BANKNIFTY: [1.032, 0.942, 55810.5, 56e3, 55e3, 55800, -639600, 965520, "2026-10-27"] },
+    { day: "2026-10-16", fii: 11.3, NIFTY: [1.212, 1.366, 23146.15, 24e3, 22e3, 23050, 68675910, 42877120, "2026-10-19"], BANKNIFTY: [1.018, 1.032, 55844, 56e3, 55e3, 55800, 752610, 526800, "2026-10-27"] },
+    { day: "2026-10-19", fii: 10.4, NIFTY: [0.929, 1.081, 22888.95, 24e3, 22500, 23e3, 60715095, 33349815, "2026-10-27"], BANKNIFTY: [0.936, 1.018, 55488.1, 56e3, 55e3, 55600, 1824360, 213660, "2026-10-27"] },
+    { day: "2026-10-21", fii: 9.5, NIFTY: [0.778, 0.929, 22811.35, 23e3, 22e3, 22900, 105062455, 49769050, "2026-10-27"], BANKNIFTY: [0.884, 0.936, 54976.9, 56e3, 55e3, 55500, 2417070, 1107240, "2026-10-27"] },
+    { day: "2026-10-22", fii: 9.9, NIFTY: [0.878, 0.778, 22687.65, 24e3, 22e3, 22850, 9395650, 39850900, "2026-10-27"], BANKNIFTY: [0.932, 0.884, 54925.7, 56e3, 55e3, 55500, -73950, 989250, "2026-10-27"] },
+    { day: "2026-10-23", fii: 10.4, NIFTY: [0.814, 0.878, 22600, 24e3, 21500, 22700, 51025610, 20735010, "2026-10-27"], BANKNIFTY: [0.881, 0.932, 54287.35, 56e3, 52e3, 55e3, 3172470, 1658220, "2026-10-27"] },
+    { day: "2026-10-26", fii: 12.6, NIFTY: [1.113, 0.814, 22753.2, 23e3, 22500, 22750, -29732930, 79928575, "2026-10-27"], BANKNIFTY: [0.833, 0.881, 54366.7, 56e3, 54e3, 54900, 708540, -620040, "2026-10-27"] },
+    { day: "2026-10-27", fii: 11.7, NIFTY: [1.064, 1.091, 22749.75, 23500, 20050, 22750, 48282700, 48120770, "2026-11-03"], BANKNIFTY: [0.912, 0.91, 53974.9, 57e3, 55e3, 55500, 2845890, 2608110, "2026-11-23"] },
+    { day: "2026-10-28", fii: 11.7, NIFTY: [1.072, 1.064, 22698.85, 24e3, 20050, 22700, 53093860, 58204140, "2026-11-03"], BANKNIFTY: [0.951, 0.912, 54267.4, 57e3, 58e3, 55500, 1834710, 2183010, "2026-11-23"] },
+    { day: "2026-10-29", fii: 11.5, NIFTY: [1.308, 1.072, 22936.75, 23500, 22e3, 22900, 16439560, 74867060, "2026-11-03"], BANKNIFTY: [0.978, 0.951, 54909.65, 57e3, 58e3, 55500, 592620, 935790, "2026-11-23"] },
+    { day: "2026-10-30", fii: 11.1, NIFTY: [1.419, 1.308, 23053.1, 23500, 22e3, 23e3, 15980565, 49795525, "2026-11-03"], BANKNIFTY: [0.965, 0.978, 54686.95, 57e3, 58e3, 55500, 295680, 103710, "2026-11-23"] },
+    { day: "2026-11-02", fii: 10.6, NIFTY: [1.398, 1.419, 23440.8, 24e3, 23e3, 23250, 28393985, 34253890, "2026-11-03"], BANKNIFTY: [0.97, 0.965, 55002.2, 57e3, 58e3, 55500, 650940, 704130, "2026-11-23"] },
+    { day: "2026-11-03", fii: 12.3, NIFTY: [1.2, 1.132, 23810.85, 24e3, 23e3, 23600, 40137740, 57991775, "2026-11-09"], BANKNIFTY: [0.982, 0.97, 55540.05, 58e3, 58e3, 55600, 120090, 289920, "2026-11-23"] },
+    { day: "2026-11-04", fii: 13.6, NIFTY: [1.145, 1.2, 23960.6, 25e3, 23e3, 23800, 63696280, 62840790, "2026-11-09"], BANKNIFTY: [1.007, 0.982, 55913.6, 58e3, 55e3, 55700, 468510, 845880, "2026-11-23"] },
+    { day: "2026-11-05", fii: 21.5, NIFTY: [1.292, 1.145, 24536.6, 25e3, 23e3, 24350, 17581085, 59165685, "2026-11-09"], BANKNIFTY: [1.16, 1.007, 57773.65, 58e3, 58e3, 56800, 131940, 2468400, "2026-11-23"] },
+    { day: "2026-11-06", fii: 24.6, NIFTY: [1.471, 1.292, 25030.35, 26e3, 24e3, 24700, 15565215, 70389705, "2026-11-09"], BANKNIFTY: [1.231, 1.16, 59086, 58e3, 58e3, 57200, 359460, 1528440, "2026-11-23"] },
+    { day: "2026-11-09", fii: 26.8, NIFTY: [1.227, 1.282, 25044.65, 26e3, 23e3, 24800, 44914575, 47186865, "2026-11-17"], BANKNIFTY: [1.269, 1.213, 59741.25, 58e3, 58e3, 57700, 709740, 1777320, "2026-11-23"] },
+    { day: "2026-11-11", fii: 31, NIFTY: [0.981, 1.227, 25255.05, 26e3, 24500, 25100, 78233100, 30060580, "2026-11-17"], BANKNIFTY: [1.201, 1.269, 60792.4, 60500, 57e3, 58e3, 2452140, 1830390, "2026-11-23"] },
+    { day: "2026-11-12", fii: 37, NIFTY: [1.003, 0.981, 25299.35, 26e3, 24e3, 25200, 35974605, 41852455, "2026-11-17"], BANKNIFTY: [1.3, 1.201, 61518.5, 60500, 58e3, 59e3, 72630, 1965180, "2026-11-23"] },
+    { day: "2026-11-13", fii: 34.6, NIFTY: [0.979, 1.003, 25144.3, 26e3, 24e3, 25100, 29915880, 22008160, "2026-11-17"], BANKNIFTY: [1.225, 1.3, 61034.1, 61e3, 60500, 59e3, 163080, -1223310, "2026-11-23"] },
+    { day: "2026-11-16", fii: 34.1, NIFTY: [1.031, 0.979, 25291.1, 26e3, 25e3, 25200, 17644495, 35488525, "2026-11-17"], BANKNIFTY: [1.192, 1.225, 61575.9, 62e3, 57e3, 59e3, 976200, 522900, "2026-11-23"] },
+    { day: "2026-11-17", fii: 33.4, NIFTY: [1.125, 1.135, 25387.4, 26e3, 25e3, 25e3, 40873245, 44253570, "2026-11-23"], BANKNIFTY: [1.28, 1.192, 62273.25, 58e3, 57e3, 6e4, 967260, 3018870, "2026-11-23"] },
+    { day: "2026-11-18", fii: 32.5, NIFTY: [0.942, 1.125, 25227.95, 26e3, 24e3, 25050, 65853785, 25457445, "2026-11-23"], BANKNIFTY: [1.153, 1.28, 62038.65, 62e3, 6e4, 6e4, 2364360, 30180, "2026-11-23"] },
+    { day: "2026-11-19", fii: 34.1, NIFTY: [1.344, 0.942, 25514.3, 26e3, 25e3, 25300, -13722885, 88541555, "2026-11-23"], BANKNIFTY: [1.269, 1.153, 63063, 64e3, 61e3, 61e3, 17850, 2762850, "2026-11-23"] },
+    { day: "2026-11-20", fii: 34.1, NIFTY: [1.429, 1.344, 25800.6, 26e3, 24500, 25500, 15307255, 43383235, "2026-11-23"], BANKNIFTY: [1.253, 1.269, 64635.2, 66e3, 63e3, 62500, 3849780, 4450140, "2026-11-23"] },
+    { day: "2026-11-23", fii: 20.1, NIFTY: [0.918, 1.114, 25349.65, 26e3, 24e3, 25500, 63391950, 35348850, "2026-12-01"], BANKNIFTY: [0.844, 0.974, 62585.35, 66e3, 65e3, 63e3, 2605890, 1136640, "2026-12-29"] },
+    { day: "2026-11-25", fii: 23.8, NIFTY: [1.023, 0.918, 25819.25, 26e3, 25500, 25700, 35782675, 55441225, "2026-12-01"], BANKNIFTY: [0.891, 0.844, 63703.25, 66e3, 65e3, 63500, 1704960, 2022660, "2026-12-29"] },
+    { day: "2026-11-26", fii: 23, NIFTY: [1.094, 1.023, 25884.5, 26e3, 25e3, 25800, 34985950, 53663815, "2026-12-01"], BANKNIFTY: [0.892, 0.891, 63535.3, 66e3, 65e3, 63500, 707730, 648090, "2026-12-29"] },
+    { day: "2026-11-27", fii: 22.1, NIFTY: [0.742, 1.094, 25607.2, 27e3, 25e3, 25700, 126106285, 5377530, "2026-12-01"], BANKNIFTY: [0.905, 0.892, 63040.9, 66e3, 65e3, 63500, 454170, 584400, "2026-12-29"] },
+    { day: "2026-11-30", fii: 23.8, NIFTY: [1.198, 0.742, 26150.55, 26500, 25800, 25900, -67746830, 90499165, "2026-12-01"], BANKNIFTY: [0.969, 0.905, 64787.15, 66e3, 65e3, 63800, 2580, 874230, "2026-12-29"] },
+    { day: "2026-12-01", fii: 23.9, NIFTY: [1.014, 1.111, 25893.25, 27500, 25e3, 25950, 48226205, 35636665, "2026-12-08"], BANKNIFTY: [0.968, 0.969, 64168.05, 66e3, 65e3, 64e3, 391770, 357420, "2026-12-29"] },
+    { day: "2026-12-02", fii: 22.8, NIFTY: [0.846, 1.014, 25670, 27e3, 25e3, 25700, 75907765, 33203705, "2026-12-08"], BANKNIFTY: [0.942, 0.968, 63785.55, 66e3, 65e3, 63800, 538560, 144570, "2026-12-29"] },
+    { day: "2026-12-03", fii: 22.2, NIFTY: [0.894, 0.846, 25648.5, 27e3, 25e3, 25700, 13381025, 24436585, "2026-12-08"], BANKNIFTY: [0.894, 0.942, 63275.7, 66e3, 65e3, 63600, 1178850, 361920, "2026-12-29"] },
+    { day: "2026-12-04", fii: 24.1, NIFTY: [0.987, 0.894, 25698.9, 27e3, 25e3, 25700, 27177370, 52485670, "2026-12-08"], BANKNIFTY: [0.998, 0.894, 64118.75, 66e3, 65e3, 64e3, 64440, 1696530, "2026-12-29"] },
+    { day: "2026-12-07", fii: 24.2, NIFTY: [1.195, 0.987, 25921.2, 26e3, 25700, 25800, 9615070, 73925900, "2026-12-08"], BANKNIFTY: [0.963, 0.998, 64265.6, 66e3, 65e3, 64e3, 189480, -377100, "2026-12-29"] },
+    { day: "2026-12-08", fii: 25.5, NIFTY: [1.032, 1.083, 25935.35, 27e3, 26e3, 26e3, 40854980, 34762720, "2026-12-15"], BANKNIFTY: [0.94, 0.963, 64155.65, 66e3, 65e3, 64e3, 540360, 153e3, "2026-12-29"] },
+    { day: "2026-12-09", fii: 24.9, NIFTY: [0.997, 1.032, 25963.35, 27500, 26e3, 26e3, 42442660, 35736155, "2026-12-15"], BANKNIFTY: [0.945, 0.94, 64295.95, 66e3, 65e3, 64e3, 145980, 221490, "2026-12-29"] },
+    { day: "2026-12-10", fii: 26.2, NIFTY: [0.774, 0.997, 25719.45, 26e3, 25e3, 25850, 103575210, 29557960, "2026-12-15"], BANKNIFTY: [0.937, 0.945, 63869.55, 66e3, 65e3, 64e3, 777330, 585600, "2026-12-29"] },
+    { day: "2026-12-11", fii: 27, NIFTY: [1.177, 0.774, 25921.8, 27e3, 25e3, 25900, -32534605, 95030875, "2026-12-15"], BANKNIFTY: [0.981, 0.937, 64552.9, 66e3, 6e4, 64e3, -170760, 595800, "2026-12-29"] },
+    { day: "2026-12-14", fii: 26.2, NIFTY: [0.84, 1.177, 25931.5, 26e3, 25500, 25900, 91875205, -23598100, "2026-12-15"], BANKNIFTY: [0.911, 0.981, 64391.65, 66e3, 65e3, 64e3, 902970, -372690, "2026-12-29"] },
+    { day: "2026-12-15", fii: 25.9, NIFTY: [0.983, 0.971, 25900.6, 27500, 26e3, 26e3, 35655760, 36933590, "2026-12-22"], BANKNIFTY: [0.882, 0.911, 64081.75, 66e3, 65e3, 64e3, 958140, 317610, "2026-12-29"] },
+    { day: "2026-12-16", fii: 24.1, NIFTY: [0.788, 0.983, 25666.7, 27500, 25200, 25800, 88014760, 30914330, "2026-12-22"], BANKNIFTY: [0.793, 0.882, 63250.95, 66e3, 65e3, 64e3, 1984350, -136320, "2026-12-29"] },
+    { day: "2026-12-17", fii: 23.7, NIFTY: [0.826, 0.788, 25660.25, 27e3, 25500, 25700, 36095120, 40641975, "2026-12-22"], BANKNIFTY: [0.84, 0.793, 63579.75, 66e3, 6e4, 64e3, -649890, 436470, "2026-12-29"] },
+    { day: "2026-12-18", fii: 24.7, NIFTY: [0.987, 0.826, 25728.55, 26e3, 25e3, 25750, -17500545, 34449735, "2026-12-22"], BANKNIFTY: [0.934, 0.84, 63909.6, 66e3, 6e4, 64e3, -1426710, 608430, "2026-12-29"] },
+    { day: "2026-12-21", fii: 23.7, NIFTY: [0.697, 0.987, 25562.55, 26e3, 25500, 25600, 109150910, -12201910, "2026-12-22"], BANKNIFTY: [0.79, 0.934, 62906.95, 66e3, 63e3, 63500, 3890130, 329850, "2026-12-29"] },
+    { day: "2026-12-22", fii: 23.4, NIFTY: [0.85, 0.893, 25465.2, 26e3, 25500, 25500, 44496835, 30405100, "2026-12-29"], BANKNIFTY: [0.796, 0.79, 62739, 65e3, 6e4, 63200, 338550, 408060, "2026-12-29"] },
+    { day: "2026-12-23", fii: 25.6, NIFTY: [0.893, 0.85, 25526, 26e3, 25500, 25500, 37567500, 42817095, "2026-12-29"], BANKNIFTY: [0.863, 0.796, 62990.5, 65e3, 6e4, 63e3, -157020, 1419630, "2026-12-29"] },
+    { day: "2026-12-24", fii: 23.4, NIFTY: [0.738, 0.893, 25280.4, 26e3, 25e3, 25400, 81769700, 21278525, "2026-12-29"], BANKNIFTY: [0.868, 0.863, 62977.1, 65e3, 63e3, 63e3, 476400, 515010, "2026-12-29"] },
+    { day: "2026-12-28", fii: 23.7, NIFTY: [0.933, 0.738, 25390.65, 26e3, 25e3, 25350, 6028145, 70743010, "2026-12-29"], BANKNIFTY: [1.108, 0.868, 63391.75, 65e3, 63e3, 63200, 382260, 6087480, "2026-12-29"] },
+    { day: "2026-12-29", fii: 21.6, NIFTY: [0.88, 0.936, 25274.85, 27e3, 24e3, 25300, 55737535, 41973295, "2027-01-05"], BANKNIFTY: [0.976, 1.017, 62849.75, 65e3, 65e3, 63500, 2069520, 1754370, "2027-01-25"] },
+    { day: "2026-12-30", fii: 21.7, NIFTY: [0.706, 0.88, 25078.65, 25500, 24e3, 25250, 98346885, 37280295, "2027-01-05"], BANKNIFTY: [0.948, 0.976, 62653.45, 65e3, 63e3, 63500, 2081280, 1741740, "2027-01-25"] }
+  ];
+
+  // pcr.js
+  var PCR_NAMES = { NIFTY: "Nifty", BANKNIFTY: "Bank Nifty" };
+  var HOUR = 36e5;
+  var KEEP2 = 65;
+  var ist = (t) => new Date(t + 5.5 * HOUR).toISOString().slice(0, 10);
+  var weekend = (day3) => [0, 6].includes(new Date(day3).getUTCDay());
+  var before = (day3, n = 1) => new Date(Date.parse(day3) - n * 864e5).toISOString().slice(0, 10);
+  var pcrPath = (day3) => `/content/fo/BhavCopy_NSE_FO_0_0_0_${day3.replace(/-/g, "")}_F_0000.csv.zip`;
+  function newestDay(now) {
+    let day3 = ist(now - (19 * 60 + 20) * 6e4);
+    while (weekend(day3)) day3 = before(day3);
+    return day3;
+  }
+  function readPcr(text, day3) {
+    var _a, _b, _c, _d;
+    const [head, ...lines] = text.trim().split(/\r?\n/), at = head.split(","), col = (n) => at.indexOf(n);
+    const [date, kind, name, ends, type, strike, open2, change2, spot] = ["TradDt", "FinInstrmTp", "TckrSymb", "XpryDt", "OptnTp", "StrkPric", "OpnIntrst", "ChngInOpnIntrst", "UndrlygPric"].map(col);
+    const all = {};
+    for (const l of lines) {
+      const c = l.split(",");
+      if (c[kind] !== "IDO" || !Object.prototype.hasOwnProperty.call(PCR_NAMES, c[name]) || c[date] !== day3 || c[ends] === day3) continue;
+      ((_b = all[_a = c[name]]) != null ? _b : all[_a] = []).push({ ends: c[ends], call: c[type] === "CE", strike: Number(c[strike]), open: Number(c[open2]), change: Number(c[change2]), spot: Number(c[spot]) });
+    }
+    const out = { day: day3 }, round = (x) => Math.round(x * 1e3) / 1e3;
+    for (const k of Object.keys(PCR_NAMES)) {
+      const list = (_c = all[k]) != null ? _c : [], sum = (call, f) => list.reduce((n, x) => x.call === call ? n + f(x) : n, 0);
+      const now = [true, false].map((c) => sum(c, (x) => x.open)), added = [true, false].map((c) => sum(c, (x) => x.change));
+      const next = list.reduce((e, x) => x.ends < e ? x.ends : e, "9999"), near = list.filter((x) => x.ends === next).sort((a, b) => a.strike - b.strike);
+      const most = (call) => {
+        var _a2;
+        return (_a2 = near.reduce((m, x) => {
+          var _a3;
+          return x.call === call && x.open > ((_a3 = m == null ? void 0 : m.open) != null ? _a3 : -1) ? x : m;
+        }, null)) == null ? void 0 : _a2.strike;
+      };
+      const paid = (end) => near.reduce((n, x) => n + x.open * Math.max(0, x.call ? end - x.strike : x.strike - end), 0);
+      let pain = null, least = Infinity;
+      for (const s of new Set(near.map((x) => x.strike))) {
+        const p = paid(s);
+        if (p < least) {
+          least = p;
+          pain = s;
+        }
+      }
+      const row = [round(now[1] / now[0]), round((now[1] - added[1]) / (now[0] - added[0])), (_d = list[0]) == null ? void 0 : _d.spot, most(true), most(false), pain, added[0], added[1]];
+      if (!row.every(Number.isFinite) || !(row[0] > 0 && row[1] > 0 && row[2] > 0)) throw new Error("NSE sent a file without the expected option figures");
+      out[k] = [...row, next];
+    }
+    return out;
+  }
+  var fiiPath = (day3) => `/content/nsccl/fao_participant_oi_${day3.slice(8)}${day3.slice(5, 7)}${day3.slice(0, 4)}.csv`;
+  function readFii(text) {
+    const rows = text.split(/\r?\n/).map((l) => l.split(",").map((c) => c.trim())), head = rows.find((r) => r[0] === "Client Type"), row = rows.find((r) => r[0] === "FII");
+    const [long, short] = ["Future Index Long", "Future Index Short"].map((n) => Number(row == null ? void 0 : row[head == null ? void 0 : head.indexOf(n)]));
+    if (!(long + short > 0)) throw new Error("NSE sent a file without the expected figures for foreign institutions");
+    return Math.round(long / (long + short) * 1e3) / 10;
+  }
+  function pcrOf(a) {
+    var _a, _b, _c;
+    (_a = a.pcr) != null ? _a : a.pcr = { on: true, days: [], tried: 0 };
+    const last = (_c = (_b = a.pcr.days[0]) == null ? void 0 : _b.day) != null ? _c : "9999";
+    return { on: a.pcr.on, days: [...PCR_HISTORY.filter((d) => d.day < last), ...a.pcr.days].slice(-KEEP2) };
+  }
+  var pcrLast = (a) => pcrOf(a).days.at(-1).day;
+  var pcrDue = (a, now) => {
+    var _a;
+    return pcrLast(a) < newestDay(now) && now - ((_a = a.pcr.tried) != null ? _a : 0) > 15 * 6e4;
+  };
+  function pcrTodo(a, now) {
+    const last = pcrLast(a), out = [];
+    for (let d = newestDay(now); d > last && out.length < 5; d = before(d)) if (!weekend(d)) out.unshift(d);
+    return out;
+  }
+  var change = ([now, prev]) => {
+    const pct = Math.round((now / prev - 1) * 100);
+    return `${now.toFixed(2)}, ${pct === 0 ? "unchanged" : `${pct > 0 ? "up" : "down"} ${Math.abs(pct)}%`}`;
+  };
+  function addPcr(a, found, now) {
+    if (!found.length) return;
+    a.pcr.days = [...a.pcr.days, ...found].slice(-KEEP2);
+    const d = found.at(-1), when = new Date(d.day).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
+    event(a, `PCR on ${when}: ${Object.entries(PCR_NAMES).map(([k, n]) => `${n} ${change(d[k])}`).join("; ")}`, now, !a.pcr.on);
+  }
+
   // app.js
   var account;
   var store = () => {
@@ -1376,6 +1536,33 @@ KIRLOSIND ANUP MAHLOG
     save();
     return { list, live: live2, asOf, kept, checked: NIFTY500.length - missing, missing, score: score(account), past: ((_a = account.picks) != null ? _a : []).slice(0, 50) };
   }
+  var looking = false;
+  var news = () => pcrOf(account).on && pcrDue(account, Date.now());
+  function pcr() {
+    const now = Date.now();
+    let error = null;
+    if (!looking && pcrDue(account, now)) {
+      looking = true;
+      account.pcr.tried = now;
+      const found = [];
+      try {
+        for (const day3 of pcrTodo(account, now)) {
+          const text = nseFile(pcrPath(day3));
+          if (!text) continue;
+          const traders = nseFile(fiiPath(day3));
+          if (!traders && day3 === newestDay(now)) continue;
+          found.push({ ...readPcr(text, day3), fii: traders ? readFii(traders) : null });
+        }
+      } catch (e) {
+        error = e.message;
+      } finally {
+        looking = false;
+      }
+      addPcr(account, found, now);
+      save();
+    }
+    return { ...pcrOf(account), error };
+  }
   var following = () => account.auto.mode !== "OFF" || account.orders.some((o) => o.status === "PENDING") || account.auto.trades.some((t) => t.status !== "CLOSED") || Object.keys(account.guards).length > 0 || account.alerts.some((x) => !x.hitAt) || Boolean(account.dailyLimit && Object.keys(account.holdings).length);
   var late = () => [
     ...Object.keys(account.holdings),
@@ -1408,6 +1595,17 @@ KIRLOSIND ANUP MAHLOG
     "GET /api/state": () => state(),
     "GET /api/ideas": ideas,
     "POST /api/today": today,
+    "POST /api/pcr": (_, b) => {
+      var _a, _b;
+      if (typeof b.on === "boolean") {
+        pcrOf(account);
+        account.pcr.on = b.on;
+        save();
+      }
+      const { quotes: quotes2 } = quotes([VIX]);
+      const p = pcr();
+      return { ...p, vix: (_b = (_a = quotes2[VIX]) == null ? void 0 : _a.price) != null ? _b : null };
+    },
     "GET /api/scores": (q) => {
       var _a;
       const all = [...new Set(String((_a = q.get("symbols")) != null ? _a : "").split(","))].filter((s) => isStock(s) || isIndex(s) || isCommodity(s)).slice(0, 30);
@@ -1551,7 +1749,7 @@ KIRLOSIND ANUP MAHLOG
     },
     "POST /api/reset": (_, b) => {
       if (!(Number.isFinite(b.cash) && b.cash >= 1e3 && b.cash <= 1e9)) bad("Choose an amount from ₹1,000 to ₹100 crore.");
-      account = { ...newAccount(b.cash), watchlist: account.watchlist, picks: account.picks, auto: newAuto() };
+      account = { ...newAccount(b.cash), watchlist: account.watchlist, picks: account.picks, pcr: account.pcr, auto: newAuto() };
       save();
       return {};
     }
@@ -1616,11 +1814,15 @@ KIRLOSIND ANUP MAHLOG
     return late();
   }
   function tick() {
-    if (!marketHours()) return;
+    open(load(), save2);
+    const news2 = news();
+    const open2 = marketHours();
+    if (!open2 && !news2) return;
     let last = 0;
     const due = locked((a) => {
       last = a.nextId;
-      if (!following()) return false;
+      if (news2) pcr();
+      if (!open2 || !following()) return false;
       state(false);
       return scanDue() && state().open;
     });
@@ -1628,8 +1830,8 @@ KIRLOSIND ANUP MAHLOG
       const { list } = ideas();
       locked(() => act(list));
     }
-    const news = open(load(), save2).events.filter((e) => e.id >= last && !e.quiet);
-    if (news.length) MailApp.sendEmail(Session.getEffectiveUser().getEmail(), `Paper Trading: ${news[0].text}`, news.map((e) => e.text).reverse().join("\n"));
+    const said = open(load(), save2).events.filter((e) => e.id >= last && !e.quiet);
+    if (said.length) MailApp.sendEmail(Session.getEffectiveUser().getEmail(), `Paper Trading: ${said[0].text}`, said.map((e) => e.text).reverse().join("\n"));
   }
   function setup() {
     for (const t of ScriptApp.getProjectTriggers()) if (t.getHandlerFunction() === "tick") ScriptApp.deleteTrigger(t);

@@ -1,5 +1,5 @@
 // Market data inside Google Apps Script. Same functions as ../market.js, without promises.
-/* global UrlFetchApp, CacheService */
+/* global UrlFetchApp, CacheService, Utilities */
 import { isStock, isCommodity, sourceOf, sourcesOf, derive, chartPath, candlesPath, companyPath, searchPath, sparkPath, readSpark, inTwenties, readChart, readCandles, readCompany, readSearch } from '../yahoo.js';
 const BASE = 'https://query1.finance.yahoo.com';
 
@@ -20,6 +20,14 @@ function get(path) {
   const [r] = getAll([path]);
   if (r.error) throw new Error(r.error);
   return r.body;
+}
+
+export function nseFile(path) {
+  const r = UrlFetchApp.fetch('https://nsearchives.nseindia.com' + path, { muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } });
+  if (r.getResponseCode() === 404) return null;
+  if (r.getResponseCode() !== 200) throw new Error(`NSE returned HTTP ${r.getResponseCode()}`);
+  if (!path.endsWith('.zip')) return r.getContentText();
+  return Utilities.unzip(r.getBlob().setContentType('application/zip'))[0].getDataAsString();
 }
 
 const rawChart = (symbol, range) => readChart(get(chartPath(symbol, range)), symbol, range);

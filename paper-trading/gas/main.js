@@ -62,17 +62,21 @@ function marketHours() {
 
 // Every minute: limit orders, stops, targets, alerts and auto trading, with the page closed too.
 export function tick() {
-  if (!marketHours()) return;
+  app.open(load(), save);
+  const news = app.news();
+  const open = marketHours();
+  if (!open && !news) return;
   let last = 0;
   const due = locked((a) => {
     last = a.nextId;
-    if (!app.following()) return false;
+    if (news) app.pcr();
+    if (!open || !app.following()) return false;
     app.state(false);
     return app.scanDue() && app.state().open;
   });
   if (due) { const { list } = app.ideas(); locked(() => app.act(list)); }
-  const news = app.open(load(), save).events.filter((e) => e.id >= last && !e.quiet);
-  if (news.length) MailApp.sendEmail(Session.getEffectiveUser().getEmail(), `Paper Trading: ${news[0].text}`, news.map((e) => e.text).reverse().join('\n'));
+  const said = app.open(load(), save).events.filter((e) => e.id >= last && !e.quiet);
+  if (said.length) MailApp.sendEmail(Session.getEffectiveUser().getEmail(), `Paper Trading: ${said[0].text}`, said.map((e) => e.text).reverse().join('\n'));
 }
 
 // Run once by hand after pasting the files.

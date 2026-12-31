@@ -14,6 +14,7 @@ import { indicators } from './indicators.js';
 import { backtest } from './backtest.js';
 import { scores } from './scores.js';
 import { TOP1000 } from './top1000.js';
+import { pcrOf, pcrLast, pcrDue, pcrTodo, addPcr, readPcr, pcrPath, fiiPath, readFii, newestDay } from './pcr.js';
 
 let account, store = () => {};
 const save = () => store(account);
@@ -95,6 +96,33 @@ async function today() {
   return { list, live, asOf, kept, checked: NIFTY500.length - missing, missing, score: score(account), past: (account.picks ?? []).slice(0, 50) };
 }
 
+// The day's put-call ratio, once NSE has published it. "news" is whether to look for it with the page closed.
+let looking = false;
+export const news = () => pcrOf(account).on && pcrDue(account, Date.now());
+export const newsState = () => ({ on: pcrOf(account).on, day: pcrLast(account) });
+export async function pcr() {
+  const now = Date.now();
+  let error = null;
+  if (!looking && pcrDue(account, now)) {
+    looking = true;
+    account.pcr.tried = now;
+    const found = [];
+    try {
+      for (const day of pcrTodo(account, now)) {
+        // No file: a holiday, or not published yet. The second one is waited for only while it may still come.
+        const text = await market.nseFile(pcrPath(day));
+        if (!text) continue;
+        const traders = await market.nseFile(fiiPath(day));
+        if (!traders && day === newestDay(now)) continue;
+        found.push({ ...readPcr(text, day), fii: traders ? readFii(traders) : null });
+      }
+    } catch (e) { error = e.message; } finally { looking = false; }
+    addPcr(account, found, now);
+    save();
+  }
+  return { ...pcrOf(account), error };
+}
+
 // Something to follow while nobody has the page open?
 export const following = () => account.auto.mode !== 'OFF' || account.orders.some((o) => o.status === 'PENDING')
   || account.auto.trades.some((t) => t.status !== 'CLOSED') || Object.keys(account.guards).length > 0
@@ -127,6 +155,12 @@ export const routes = {
   'GET /api/state': async () => state(),
   'GET /api/ideas': ideas,
   'POST /api/today': today,
+  'POST /api/pcr': async (_, b) => {
+    if (typeof b.on === 'boolean') { pcrOf(account); account.pcr.on = b.on; save(); }
+    const { quotes } = await market.quotes([VIX]);
+    const p = await pcr();
+    return { ...p, vix: quotes[VIX]?.price ?? null };
+  },
   'GET /api/scores': async (q) => {
     const all = [...new Set(String(q.get('symbols') ?? '').split(','))].filter((s) => isStock(s) || isIndex(s) || isCommodity(s)).slice(0, 30);
     const { found, errors } = await market.live(all), now = Date.now();
@@ -237,7 +271,7 @@ export const routes = {
   },
   'POST /api/reset': async (_, b) => {
     if (!(Number.isFinite(b.cash) && b.cash >= 1000 && b.cash <= 1e9)) bad('Choose an amount from ₹1,000 to ₹100 crore.');
-    account = { ...engine.newAccount(b.cash), watchlist: account.watchlist, picks: account.picks, auto: newAuto() };
+    account = { ...engine.newAccount(b.cash), watchlist: account.watchlist, picks: account.picks, pcr: account.pcr, auto: newAuto() };
     save();
     return {};
   },

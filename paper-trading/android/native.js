@@ -7,7 +7,7 @@ window.paperNet = (id, answer) => {
   waiting.delete(id);
   if (!done) return;
   if (code === 0) done.no(new Error(text));
-  else done.ok({ ok: code === 200, status: code, json: async () => JSON.parse(text) });
+  else done.ok({ ok: code === 200, status: code, unpacked: true, text: async () => text, json: async () => JSON.parse(text) });
 };
 export const nativeFetch = (url) => new Promise((ok, no) => { waiting.set(next, { ok, no }); Android.get(next++, url); });
 export const noTimeout = () => undefined;
